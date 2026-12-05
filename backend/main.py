@@ -132,6 +132,11 @@ class CarpoolTogglePaidInput(BaseModel):
     rain: bool = False
 
 
+class FastForwardDepartureInput(BaseModel):
+    slot: str = "07:20 AM"
+    direction: Direction = "toCampus"
+
+
 @contextmanager
 def database(path: Path) -> Generator[sqlite3.Connection, None, None]:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,6 +221,7 @@ def _schema(connection: sqlite3.Connection) -> None:
             ),
             ai_reason TEXT NOT NULL,
             shuttle_id INTEGER REFERENCES shuttles(id),
+            promoted_from_standby INTEGER NOT NULL DEFAULT 0,
             UNIQUE (student_id, direction, service_date)
         );
         CREATE TABLE IF NOT EXISTS carpool_splits (
@@ -392,6 +398,7 @@ def _default_state(
         "seatStatus": "priority" if allocation["priorityEligible"] else "standard",
         "aiReason": allocation["aiReason"],
         "boardingStatus": "reserved",
+        "promotedFromStandby": False,
     }
 
 
@@ -411,6 +418,7 @@ def _reservation_state(row: sqlite3.Row) -> dict[str, object]:
         "boardingStatus": row["boarding_status"]
         if row["boarding_status"] in ("reserved", "boarded", "no_show")
         else "reserved",
+        "promotedFromStandby": bool(row["promoted_from_standby"]),
     }
 
 
@@ -482,6 +490,64 @@ def _ensure_shuttle(
     ).fetchone()
 
 
+def _promote_next_standby(
+    connection: sqlite3.Connection,
+    direction: str,
+    slot_time: str,
+    service_date_iso: str,
+) -> sqlite3.Row | None:
+    standby = connection.execute(
+        """
+        SELECT * FROM reservations
+        WHERE service_date = ? AND direction = ? AND assigned_slot = ?
+          AND seat_status = 'full_standby' AND boarding_status = 'reserved'
+        ORDER BY id ASC
+        LIMIT 1
+        """,
+        (service_date_iso, direction, slot_time),
+    ).fetchone()
+    if standby is None:
+        return None
+
+    open_shuttle = connection.execute(
+        """
+        SELECT id FROM shuttles
+        WHERE service_date = ? AND direction = ? AND slot_time = ?
+          AND booked_count < capacity
+        ORDER BY id ASC
+        LIMIT 1
+        """,
+        (service_date_iso, direction, slot_time),
+    ).fetchone()
+    if open_shuttle is None:
+        return None
+
+    connection.execute(
+        "UPDATE shuttles SET booked_count = booked_count + 1 WHERE id = ?",
+        (open_shuttle["id"],),
+    )
+    promoted_seat = "priority" if standby["booking_type"] == "synced" else "standard"
+    connection.execute(
+        """
+        UPDATE reservations
+        SET seat_status = ?,
+            promoted_from_standby = 1,
+            shuttle_id = ?,
+            ai_reason = ?
+        WHERE id = ?
+        """,
+        (
+            promoted_seat,
+            open_shuttle["id"],
+            f"Promoted from Standby #1 · Seat opened on {slot_time}",
+            standby["id"],
+        ),
+    )
+    return connection.execute(
+        "SELECT * FROM reservations WHERE id = ?", (standby["id"],)
+    ).fetchone()
+
+
 def _release_count(connection: sqlite3.Connection, reservation: sqlite3.Row) -> None:
     if (
         reservation["boarding_status"] == "reserved"
@@ -495,6 +561,12 @@ def _release_count(connection: sqlite3.Connection, reservation: sqlite3.Row) -> 
             WHERE id = ?
             """,
             (reservation["shuttle_id"],),
+        )
+        _promote_next_standby(
+            connection,
+            reservation["direction"],
+            reservation["assigned_slot"],
+            reservation["service_date"],
         )
 
 
@@ -980,6 +1052,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             if reservation is None or reservation["boarding_status"] in ("released", "skipped"):
                 raise HTTPException(status_code=409, detail="An active reservation is required.")
             if reservation["boarding_status"] != "no_show":
+                freed_seat = False
                 if reservation["seat_status"] != "full_standby":
                     if reservation["boarding_status"] == "reserved":
                         connection.execute(
@@ -987,6 +1060,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                             "standby_released_count = standby_released_count + 1 WHERE id = ?",
                             (reservation["shuttle_id"],),
                         )
+                        freed_seat = True
                     elif reservation["boarding_status"] == "boarded":
                         connection.execute(
                             "UPDATE shuttles SET booked_count = MAX(0, booked_count - 1), "
@@ -994,10 +1068,18 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                             "standby_released_count = standby_released_count + 1 WHERE id = ?",
                             (reservation["shuttle_id"],),
                         )
+                        freed_seat = True
                 connection.execute(
                     "UPDATE reservations SET boarding_status = 'no_show' WHERE id = ?",
                     (reservation["id"],),
                 )
+                if freed_seat:
+                    _promote_next_standby(
+                        connection,
+                        reservation["direction"],
+                        reservation["assigned_slot"],
+                        reservation["service_date"],
+                    )
                 connection.execute(
                     "UPDATE users SET reliability_score = MAX(0, reliability_score - 10), "
                     "no_show_count = no_show_count + 1 WHERE id = ?",
@@ -1518,6 +1600,70 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             ).fetchone()
             return {
                 "split": _carpool_split_payload(connection, updated, rain=payload.rain)
+            }
+
+    @app.post("/api/demo/fast-forward-departure")
+    def fast_forward_departure(
+        payload: FastForwardDepartureInput, request: Request
+    ) -> dict[str, object]:
+        service_date = _next_service_date()
+        departed_slot = _format_time(_parse_time(payload.slot))
+        next_slot = _format_time(_parse_time(departed_slot) + timedelta(minutes=20))
+        next_predicted = _format_time(_parse_time(next_slot) + timedelta(minutes=5))
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                UPDATE shuttles
+                SET status = 'Departed'
+                WHERE service_date = ? AND direction = ? AND slot_time = ?
+                """,
+                (service_date.isoformat(), payload.direction, departed_slot),
+            )
+            standby_rows = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE service_date = ? AND direction = ? AND assigned_slot = ?
+                  AND seat_status = 'full_standby' AND boarding_status = 'reserved'
+                ORDER BY id ASC
+                """,
+                (service_date.isoformat(), payload.direction, departed_slot),
+            ).fetchall()
+
+            promoted_count = 0
+            for row in standby_rows:
+                next_shuttle = _ensure_shuttle(
+                    connection, payload.direction, next_slot, service_date
+                )
+                connection.execute(
+                    "UPDATE shuttles SET booked_count = MIN(capacity, booked_count + 1) WHERE id = ?",
+                    (next_shuttle["id"],),
+                )
+                connection.execute(
+                    """
+                    UPDATE reservations
+                    SET assigned_slot = ?,
+                        predicted_boarding_time = ?,
+                        seat_status = 'priority',
+                        promoted_from_standby = 1,
+                        shuttle_id = ?,
+                        ai_reason = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        next_slot,
+                        next_predicted,
+                        next_shuttle["id"],
+                        f"{departed_slot} departed full · Auto-upgraded to Priority Seat on {next_slot}",
+                        row["id"],
+                    ),
+                )
+                promoted_count += 1
+
+            return {
+                "departedSlot": departed_slot,
+                "nextSlot": next_slot,
+                "promotedCount": promoted_count,
             }
 
     return app

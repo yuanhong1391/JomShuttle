@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   approveExtraShuttleDispatch,
+  fastForwardDeparture,
   getAllStudents,
   getAdminDashboard,
   registerStudent,
@@ -81,6 +82,20 @@ export function AdminPortal({
     } catch (error) {
       setToastMessage(
         error instanceof Error ? error.message : 'Unable to dispatch extra shuttle.'
+      );
+    }
+  }
+
+  async function handleFastForwardDeparture() {
+    try {
+      const res = await fastForwardDeparture('07:20 AM', 'toCampus');
+      setDashboard(await getAdminDashboard(isRainy));
+      setToastMessage(
+        `${res.departedSlot} departed full · ${res.promotedCount} standby rider(s) upgraded to ${res.nextSlot} Priority`
+      );
+    } catch (error) {
+      setToastMessage(
+        error instanceof Error ? error.message : 'Unable to fast-forward departure.'
       );
     }
   }
@@ -386,13 +401,22 @@ export function AdminPortal({
 
               {/* Row 3: Compact 3-Row Live Shuttle Fleet Table */}
               <section className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shrink-0">
-                <div className="px-4 md:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Live Shuttle Fleet
-                  </h2>
-                  <span className="text-[11px] text-slate-400">
-                    Real-time NFC boarding telemetry
-                  </span>
+                <div className="px-4 md:px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Live Shuttle Fleet
+                    </h2>
+                    <span className="hidden sm:inline text-[11px] text-slate-400">
+                      Real-time NFC boarding telemetry
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleFastForwardDeparture()}
+                    className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[11px] font-medium text-slate-700 transition cursor-pointer shrink-0"
+                  >
+                    ⏩ Fast-Forward Departure
+                  </button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[460px] text-left border-collapse">

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, CreditCard, QrCode, Ticket, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, CreditCard, QrCode, Ticket, Zap } from 'lucide-react';
 import type {
   DirectionRsvpState,
   RideDirection,
@@ -13,6 +13,7 @@ interface PassPageProps {
   direction: RideDirection;
   onDirectionChange: (direction: RideDirection) => void;
   passState: DirectionRsvpState;
+  onRefreshPass: () => Promise<void>;
   onGoToRsvp: () => void;
   onGoToCarpool: () => void;
   onReleaseSeat: (direction: RideDirection) => Promise<void>;
@@ -28,6 +29,7 @@ export function PassPage({
   direction,
   onDirectionChange,
   passState,
+  onRefreshPass,
   onGoToRsvp,
   onGoToCarpool,
   onReleaseSeat,
@@ -37,6 +39,13 @@ export function PassPage({
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void onRefreshPass();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [onRefreshPass]);
 
   const isToCampus = direction === 'toCampus';
   const isConfirmed = passState.status === 'confirmed';
@@ -150,11 +159,19 @@ export function PassPage({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Priority Seat
+                    {passState.promotedFromStandby
+                      ? 'Priority · Promoted ✓'
+                      : 'Priority Seat'}
                   </span>
                 )}
-
               </div>
+
+              {passState.promotedFromStandby && !isStandby && !isBoarded && (
+                <div className="mb-3 rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-800">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Confirmed from Standby queue</span>
+                </div>
+              )}
 
               {/* Hero Time Display */}
               <div>

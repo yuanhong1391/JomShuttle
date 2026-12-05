@@ -63,6 +63,7 @@ export interface DirectionRsvpState {
   seatStatus: SeatAllocationStatus;
   aiReason: string;
   boardingStatus: BoardingStatus;
+  promotedFromStandby?: boolean;
 }
 
 export interface UserRsvpBundle {
@@ -404,6 +405,17 @@ export async function approveExtraShuttleDispatch(): Promise<boolean> {
     jsonRequest({})
   );
   return true;
+}
+
+export async function fastForwardDeparture(
+  slot = '07:20 AM',
+  direction: RideDirection = 'toCampus'
+): Promise<{ departedSlot: string; nextSlot: string; promotedCount: number }> {
+  return apiRequest<{
+    departedSlot: string;
+    nextSlot: string;
+    promotedCount: number;
+  }>('/api/demo/fast-forward-departure', jsonRequest({ slot, direction }));
 }
 
 export async function registerStudent(input: {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, LogOut, ShieldCheck } from 'lucide-react';
 import {
   bookCustomOrReschedulePass,
@@ -109,6 +109,15 @@ export function StudentLayout({
     setActiveDirection(direction);
   }
 
+  const handleRefreshPass = useCallback(async () => {
+    try {
+      const latest = await fetchRsvpState(user.id, isRainy);
+      setRsvpBundle(latest);
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, [user.id, isRainy]);
+
   function handleCheckInSync(updatedUser: User, updatedRsvp: UserRsvpBundle) {
     onUserUpdate(updatedUser);
     setRsvpBundle(updatedRsvp);
@@ -203,6 +212,7 @@ export function StudentLayout({
             direction={activeDirection}
             onDirectionChange={setActiveDirection}
             passState={rsvpBundle[activeDirection]}
+            onRefreshPass={handleRefreshPass}
             onGoToRsvp={() => setActiveTab('rsvp')}
             onGoToCarpool={() => setActiveTab('carpool')}
             onReleaseSeat={handleReleaseSeat}

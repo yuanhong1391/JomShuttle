@@ -359,6 +359,61 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(closed.status_code, 200)
         self.assertTrue(closed.json()["deleted"])
 
+    def test_releasing_seat_auto_promotes_first_standby_rider(self) -> None:
+        # Fill 07:40 AM (starts at 38/40): S001 and S002 take last 2 seats -> 40/40
+        self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S001", "direction": "toCampus", "newTime": "07:40 AM"},
+        )
+        self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S002", "direction": "toCampus", "newTime": "07:40 AM"},
+        )
+        # S003 joins 07:40 AM -> full_standby
+        standby_resp = self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S003", "direction": "toCampus", "newTime": "07:40 AM"},
+        )
+        self.assertEqual(standby_resp.json()["seatStatus"], "full_standby")
+
+        # S001 releases seat -> S003 auto-promoted to confirmed seat, bus stays 40/40
+        self.client.post(
+            "/api/pass/release",
+            json={"userId": "S001", "direction": "toCampus"},
+        )
+        promoted = self.client.get("/api/pass/S003").json()["toCampus"]
+        self.assertEqual(promoted["status"], "confirmed")
+        self.assertNotEqual(promoted["seatStatus"], "full_standby")
+        self.assertTrue(promoted["promotedFromStandby"])
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            booked = connection.execute(
+                "SELECT booked_count FROM shuttles WHERE slot_time = '07:40 AM'"
+            ).fetchone()[0]
+        self.assertEqual(booked, 40)
+
+    def test_fast_forward_departure_upgrades_standby_to_next_slot_priority(self) -> None:
+        # S002 books full 07:20 AM -> full_standby
+        standby = self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S002", "direction": "toCampus", "newTime": "07:20 AM"},
+        )
+        self.assertEqual(standby.json()["seatStatus"], "full_standby")
+
+        # Trigger fast-forward departure on 07:20 AM -> upgrades to 07:40 AM Priority
+        ff = self.client.post(
+            "/api/demo/fast-forward-departure",
+            json={"slot": "07:20 AM", "direction": "toCampus"},
+        )
+        self.assertEqual(ff.status_code, 200)
+        self.assertEqual(ff.json()["nextSlot"], "07:40 AM")
+        self.assertEqual(ff.json()["promotedCount"], 1)
+
+        upgraded = self.client.get("/api/pass/S002").json()["toCampus"]
+        self.assertEqual(upgraded["status"], "confirmed")
+        self.assertEqual(upgraded["assignedSlot"], "07:40 AM")
+        self.assertEqual(upgraded["seatStatus"], "priority")
+        self.assertTrue(upgraded["promotedFromStandby"])
+
 
 if __name__ == "__main__":
     unittest.main()
