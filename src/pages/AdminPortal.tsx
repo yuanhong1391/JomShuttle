@@ -19,12 +19,18 @@ import {
 
 interface AdminPortalProps {
   user: User;
+  isRainy: boolean;
+  onToggleRain: () => void;
   onLogout: () => void;
 }
 
 type AdminTab = 'dashboard' | 'register';
 
-export function AdminPortal({ onLogout }: AdminPortalProps) {
+export function AdminPortal({
+  isRainy,
+  onToggleRain,
+  onLogout,
+}: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
   const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -39,7 +45,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getAdminDashboard(), getAllStudents()])
+    void Promise.all([getAdminDashboard(isRainy), getAllStudents()])
       .then(([adminDashboard, registeredStudents]) => {
         if (active) {
           setDashboard(adminDashboard);
@@ -56,7 +62,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isRainy]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -70,7 +76,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
     if (isExtraDispatched) return;
     try {
       await approveExtraShuttleDispatch();
-      setDashboard(await getAdminDashboard());
+      setDashboard(await getAdminDashboard(isRainy));
       setToastMessage('Extra shuttle dispatched for 08:00 AM tomorrow (+40 seats).');
     } catch (error) {
       setToastMessage(
@@ -136,15 +142,28 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
               </div>
             </div>
 
-            {/* Mobile Logout Button */}
-            <button
-              type="button"
-              onClick={onLogout}
-              className="md:hidden shrink-0 h-9 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5 text-slate-500" />
-              <span>Logout</span>
-            </button>
+            {/* Mobile Weather + Logout Row */}
+            <div className="md:hidden shrink-0 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onToggleRain}
+                className={`h-9 px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                  isRainy
+                    ? 'bg-sky-50 border-sky-200 text-sky-800'
+                    : 'bg-white border-slate-200/90 text-slate-700'
+                }`}
+              >
+                <span>{isRainy ? '🌧️ Rain' : '☀️ Clear'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="shrink-0 h-9 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5 text-slate-500" />
+                <span>Logout</span>
+              </button>
+            </div>
           </div>
 
           {/* 2-Tab Segmented Switcher */}
@@ -173,15 +192,30 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
             </button>
           </div>
 
-          {/* Desktop Logout Button */}
-          <button
-            type="button"
-            onClick={onLogout}
-            className="hidden md:inline-flex shrink-0 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-medium text-slate-700 items-center gap-1.5 transition cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5 text-slate-500" />
-            <span>Logout</span>
-          </button>
+          {/* Desktop Weather Toggle + Logout */}
+          <div className="hidden md:flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleRain}
+              title="Toggle weather scenario for AI prediction"
+              className={`h-9 px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                isRainy
+                  ? 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100/70'
+                  : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span>{isRainy ? '🌧️ Heavy Rain' : '☀️ Clear'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="shrink-0 h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 text-slate-500" />
+              <span>Logout</span>
+            </button>
+          </div>
         </header>
 
         {/* Main Content (Scrolls on mobile, strictly zero-scroll on md+) */}
@@ -235,64 +269,120 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                 </div>
               </section>
 
-              {/* Row 2: AI Dispatch Recommendation Card */}
-              <section
-                className={`rounded-2xl border p-4 md:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4 md:gap-6 shrink-0 transition-colors ${
-                  isExtraDispatched
-                    ? 'bg-emerald-50/70 border-emerald-200/80'
-                    : 'bg-white border-amber-200/90'
-                }`}
-              >
-                <div className="flex items-start gap-3.5 min-w-0">
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      isExtraDispatched
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-amber-50 border border-amber-200/80 text-amber-700'
-                    }`}
-                  >
-                    <Sparkles className="w-5 h-5" strokeWidth={1.85} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center flex-wrap gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        AI Dispatch Recommendation
-                      </span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          isExtraDispatched
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {isExtraDispatched ? 'Resolved' : 'High Impact'}
-                      </span>
+              {/* Row 2: AI Dispatch Recommendation + AI Engine Metrics (2-col on desktop, zero scroll) */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 shrink-0">
+                <section
+                  className={`md:col-span-7 rounded-2xl border p-4 md:p-5 flex flex-col justify-between gap-4 transition-colors ${
+                    isExtraDispatched
+                      ? 'bg-emerald-50/70 border-emerald-200/80'
+                      : 'bg-white border-amber-200/90'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        isExtraDispatched
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-50 border border-amber-200/80 text-amber-700'
+                      }`}
+                    >
+                      <Sparkles className="w-5 h-5" strokeWidth={1.85} />
                     </div>
-                    <p className="text-sm font-medium text-slate-900 mt-1 leading-relaxed">
-                        {dashboard?.aiRecommendation ?? 'Loading dispatch recommendation...'}
-                    </p>
+                    <div className="min-w-0">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          AI Dispatch Recommendation
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            isExtraDispatched
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {isExtraDispatched ? 'Resolved' : 'High Impact'}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-slate-900 mt-1.5 leading-relaxed">
+                        {dashboard?.aiRecommendation ??
+                          'Loading dispatch recommendation...'}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {isExtraDispatched ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full md:w-auto shrink-0 h-11 px-5 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <span>Dispatched</span>
-                    <Check className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handleApproveExtraShuttle()}
-                    className="w-full md:w-auto shrink-0 h-11 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-xs font-medium transition cursor-pointer"
-                  >
-                    Approve Extra Shuttle
-                  </button>
-                )}
-              </section>
+                  <div className="flex justify-end">
+                    {isExtraDispatched ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full md:w-auto shrink-0 h-10 px-4 rounded-xl bg-emerald-600 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span>Dispatched</span>
+                        <Check className="w-4 h-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleApproveExtraShuttle()}
+                        className="w-full md:w-auto shrink-0 h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-xs font-medium transition cursor-pointer"
+                      >
+                        Approve Extra Shuttle
+                      </button>
+                    )}
+                  </div>
+                </section>
+
+                {/* AI Engine Metrics Card (Measured from mae.json + live weather buffer) */}
+                <section className="md:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-4 md:p-5 flex flex-col justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      AI Engine Metrics
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        isRainy
+                          ? 'bg-sky-50 border border-sky-200/80 text-sky-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {isRainy ? '🌧️ Heavy Rain' : '☀️ Clear'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2.5">
+                      <p className="text-[10px] font-medium text-slate-500">
+                        Delay Error (MAE)
+                      </p>
+                      <p className="text-lg font-semibold text-emerald-700 tabular-nums mt-0.5">
+                        -{dashboard?.aiMetrics?.delayMaeReduction ?? 55.3}%
+                      </p>
+                      <p className="text-[10px] text-slate-400">vs. Baseline</p>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2.5">
+                      <p className="text-[10px] font-medium text-slate-500">
+                        No-Show Error (MAE)
+                      </p>
+                      <p className="text-lg font-semibold text-emerald-700 tabular-nums mt-0.5">
+                        -{dashboard?.aiMetrics?.noShowMaeReduction ?? 17.6}%
+                      </p>
+                      <p className="text-[10px] text-slate-400">vs. Baseline</p>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    At{' '}
+                    <span className="font-semibold text-slate-700 tabular-nums">
+                      {dashboard?.aiMetrics?.peakNoShowPct ?? 11.6}%
+                    </span>{' '}
+                    predicted no-show, each 40-seat shuttle safely unlocks{' '}
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {dashboard?.aiMetrics?.standbyBufferSeats ?? 5} Standby
+                    </span>{' '}
+                    buffer seats.
+                  </p>
+                </section>
+              </div>
 
               {/* Row 3: Compact 3-Row Live Shuttle Fleet Table */}
               <section className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shrink-0">

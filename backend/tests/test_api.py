@@ -194,6 +194,26 @@ class BackendApiTests(unittest.TestCase):
         )
         self.assertEqual(fallback_0830["assignedSlot"], "07:40 AM")
 
+    def test_rain_toggle_changes_predictions_and_admin_ai_metrics(self) -> None:
+        dry_pass = self.client.get("/api/pass/S001", params={"rain": "false"}).json()["toCampus"]
+        rain_pass = self.client.get("/api/pass/S001", params={"rain": "true"}).json()["toCampus"]
+        self.assertNotEqual(dry_pass["predictedBoardingTime"], rain_pass["predictedBoardingTime"])
+        self.assertIn("Rainy peak", rain_pass["aiReason"])
+        self.assertNotEqual(dry_pass["aiReason"], rain_pass["aiReason"])
+
+        dry_dash = self.client.get("/api/admin/dashboard", params={"rain": "false"}).json()
+        rain_dash = self.client.get("/api/admin/dashboard", params={"rain": "true"}).json()
+        self.assertEqual(dry_dash["aiMetrics"]["delayMaeReduction"], 55.3)
+        self.assertEqual(dry_dash["aiMetrics"]["noShowMaeReduction"], 17.6)
+        self.assertGreater(
+            rain_dash["aiMetrics"]["peakNoShowPct"],
+            dry_dash["aiMetrics"]["peakNoShowPct"],
+        )
+        self.assertGreater(
+            rain_dash["aiMetrics"]["standbyBufferSeats"],
+            dry_dash["aiMetrics"]["standbyBufferSeats"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

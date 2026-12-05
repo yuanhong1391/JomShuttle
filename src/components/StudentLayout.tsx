@@ -20,12 +20,16 @@ import { CheckInPage } from '../pages/CheckInPage';
 
 interface StudentLayoutProps {
   user: User;
+  isRainy: boolean;
+  onToggleRain: () => void;
   onUserUpdate: (updatedUser: User) => void;
   onLogout: () => void;
 }
 
 export function StudentLayout({
   user,
+  isRainy,
+  onToggleRain,
   onUserUpdate,
   onLogout,
 }: StudentLayoutProps) {
@@ -40,7 +44,7 @@ export function StudentLayout({
 
   useEffect(() => {
     let active = true;
-    void fetchRsvpState(user.id)
+    void fetchRsvpState(user.id, isRainy)
       .then((bundle) => {
         if (active) setRsvpBundle(bundle);
       })
@@ -54,7 +58,7 @@ export function StudentLayout({
     return () => {
       active = false;
     };
-  }, [user.id]);
+  }, [user.id, isRainy]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -70,7 +74,7 @@ export function StudentLayout({
   }
 
   async function handleConfirmRsvp(direction: RideDirection) {
-    const updated = await confirmRsvp(user, direction);
+    const updated = await confirmRsvp(user, direction, isRainy);
     setRsvpBundle(updated);
     setActiveDirection(direction);
     setActiveTab('pass');
@@ -94,7 +98,12 @@ export function StudentLayout({
     direction: RideDirection,
     newTime12h: string
   ) {
-    const updated = await bookCustomOrReschedulePass(user, direction, newTime12h);
+    const updated = await bookCustomOrReschedulePass(
+      user,
+      direction,
+      newTime12h,
+      isRainy
+    );
     setRsvpBundle(updated);
     setActiveDirection(direction);
   }
@@ -119,28 +128,43 @@ export function StudentLayout({
       )}
 
       {/* Fixed Top Header Bar */}
-      <header className="shrink-0 px-5 pt-4 pb-2.5 flex items-center justify-between">
-        <div className="min-w-0 flex items-center gap-2.5">
+      <header className="shrink-0 px-5 pt-4 pb-2.5 flex items-center justify-between gap-2">
+        <div className="min-w-0 flex items-center gap-2">
           <h1 className="text-base font-semibold tracking-tight text-slate-900 truncate">
             Hi, {user.name}
           </h1>
           {typeof user.reliabilityScore === 'number' && (
-            <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-medium text-slate-700">
+            <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200/80 text-[11px] font-medium text-slate-700">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="tabular-nums">Score: {user.reliabilityScore}</span>
+              <span className="tabular-nums">{user.reliabilityScore}</span>
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label="Logout"
-          title="Logout"
-          className="shrink-0 w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-slate-300 transition cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
+        <div className="shrink-0 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleRain}
+            title="Toggle weather scenario for AI prediction"
+            className={`h-9 px-2.5 rounded-xl border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+              isRainy
+                ? 'bg-sky-50 border-sky-200 text-sky-800 hover:bg-sky-100/70'
+                : 'bg-white border-slate-200/80 text-slate-600 hover:text-slate-900 hover:border-slate-300'
+            }`}
+          >
+            <span>{isRainy ? '🌧️ Heavy Rain' : '☀️ Clear'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Logout"
+            title="Logout"
+            className="shrink-0 w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-900 hover:border-slate-300 transition cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area (Strictly Zero Scroll) */}

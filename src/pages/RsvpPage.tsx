@@ -265,17 +265,21 @@ export function RsvpPage({
               )}
             </p>
 
-            {/* Compact AI Forecast Callout */}
+            {/* Compact AI Forecast Callout (Live from Random Forest predictions.json) */}
             <div className="bg-slate-50 border border-slate-200/70 rounded-xl p-3 flex items-start gap-2.5">
               <Sparkles
                 className="w-4 h-4 text-slate-700 shrink-0 mt-0.5"
                 strokeWidth={1.85}
               />
-              <p className="text-xs leading-relaxed text-slate-600">
-                {isToCampus
-                  ? 'AI Forecast: 5-min rain delay expected around 07:45 AM. Confirm early to lock priority.'
-                  : 'AI Forecast: Peak evening queue near 04:45 PM. Confirm early to lock priority.'}
-              </p>
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs font-medium text-slate-800 tabular-nums">
+                  Recommended Slot: {rsvpState.assignedSlot} (Est. board{' '}
+                  {rsvpState.predictedBoardingTime})
+                </p>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  {rsvpState.aiReason}
+                </p>
+              </div>
             </div>
           </section>
 

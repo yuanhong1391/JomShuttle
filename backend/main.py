@@ -9,7 +9,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .allocator import allocate_custom_slot, allocate_slot, get_direction_slots
+from .allocator import (
+    allocate_custom_slot,
+    allocate_slot,
+    get_ai_metrics,
+    get_direction_slots,
+)
 
 
 Direction = Literal["toCampus", "returnHome"]
@@ -83,6 +88,7 @@ class LoginInput(BaseModel):
 class RsvpInput(BaseModel):
     userId: str
     direction: Direction
+    rain: bool = False
 
 
 class CustomPassInput(RsvpInput):
@@ -102,6 +108,7 @@ class CustomRideInput(BaseModel):
     userId: str
     direction: Literal["to_campus", "return_home"]
     requestedTime: str
+    rain: bool = False
 
 
 @contextmanager
@@ -279,6 +286,7 @@ def _default_state(
     user: sqlite3.Row,
     direction: Direction,
     service_date: date,
+    rain: bool = False,
 ) -> dict[str, object]:
     schedule = _schedule_for(connection, user["id"], service_date)
     fallback_class_time = "08:30 AM" if direction == "toCampus" else "04:30 PM"
@@ -294,6 +302,7 @@ def _default_state(
         user["reliability_score"],
         user["no_show_count"],
         day=_day_name(service_date),
+        rain=rain,
     )
     return {
         "status": "unconfirmed",
@@ -326,7 +335,10 @@ def _reservation_state(row: sqlite3.Row) -> dict[str, object]:
 
 
 def _rsvp_bundle(
-    connection: sqlite3.Connection, student_id: str, service_date: date
+    connection: sqlite3.Connection,
+    student_id: str,
+    service_date: date,
+    rain: bool = False,
 ) -> dict[str, dict[str, object]]:
     user = _get_user(connection, student_id)
     result: dict[str, dict[str, object]] = {}
@@ -341,7 +353,7 @@ def _rsvp_bundle(
         result[direction] = (
             _reservation_state(row)
             if row is not None
-            else _default_state(connection, user, direction, service_date)
+            else _default_state(connection, user, direction, service_date, rain=rain)
         )
     return result
 
@@ -582,11 +594,13 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             return result
 
     @app.get("/api/pass/{student_id}")
-    def get_passes(student_id: str, request: Request) -> dict[str, object]:
+    def get_passes(
+        student_id: str, request: Request, rain: bool = False
+    ) -> dict[str, object]:
         service_date = _next_service_date()
         with database(request.app.state.database_path) as connection:
             _get_user(connection, student_id)
-            return _rsvp_bundle(connection, student_id, service_date)
+            return _rsvp_bundle(connection, student_id, service_date, rain=rain)
 
     @app.post("/api/rsvp/confirm")
     def confirm_rsvp(payload: RsvpInput, request: Request) -> dict[str, object]:
@@ -625,6 +639,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 user["reliability_score"],
                 user["no_show_count"],
                 day=_day_name(service_date),
+                rain=payload.rain,
                 full_slots=full_slots,
             )
             reservation = _reserve(
@@ -719,7 +734,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
         service_date = _next_service_date()
         slot = _format_time(_parse_time(payload.newTime))
         ai_custom = allocate_custom_slot(
-            slot, payload.direction, day=_day_name(service_date)
+            slot, payload.direction, day=_day_name(service_date), rain=payload.rain
         )
         with database(request.app.state.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -921,8 +936,9 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             }
 
     @app.get("/api/admin/dashboard")
-    def admin_dashboard(request: Request) -> dict[str, object]:
+    def admin_dashboard(request: Request, rain: bool = False) -> dict[str, object]:
         service_date = _next_service_date()
+        ai_metrics = get_ai_metrics(rain=rain, day=_day_name(service_date))
         with database(request.app.state.database_path) as connection:
             fleet = _fleet_list(connection, service_date)
             totals = connection.execute(
@@ -947,7 +963,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                     "seatUtilizationRate": round(bookings * 100 / capacity, 1)
                     if capacity
                     else 0,
-                    "predictedNoShowRate": 11.8,
+                    "predictedNoShowRate": ai_metrics["peakNoShowPct"],
                     "peakShortfall": 0 if dispatched else 28,
                     "totalSeats": capacity,
                     "bookings": bookings,
@@ -957,6 +973,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                     if dispatched
                     else "Deploy 1 extra shuttle at 08:00 AM tomorrow to absorb 28 overflow commuters."
                 ),
+                "aiMetrics": ai_metrics,
                 "fleetList": fleet,
                 "dispatched": dispatched,
             }
@@ -1029,7 +1046,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
         service_date = _next_service_date()
         slot = _format_time(_parse_time(payload.requestedTime))
         ai_custom = allocate_custom_slot(
-            slot, direction, day=_day_name(service_date)
+            slot, direction, day=_day_name(service_date), rain=payload.rain
         )
         with database(request.app.state.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")

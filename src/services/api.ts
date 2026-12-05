@@ -97,6 +97,18 @@ export interface AdminFleetItem {
   status: 'Full' | 'Boarding' | 'Scheduled';
 }
 
+export interface AdminAiMetrics {
+  delayMaeReduction: number;
+  noShowMaeReduction: number;
+  delayBaselineMae: number;
+  delayAiMae: number;
+  noShowBaselineMae: number;
+  noShowAiMae: number;
+  weather: 'clear' | 'rain';
+  peakNoShowPct: number;
+  standbyBufferSeats: number;
+}
+
 export interface AdminDashboard {
   kpis: {
     seatUtilizationRate: number;
@@ -106,6 +118,7 @@ export interface AdminDashboard {
     bookings: number;
   };
   aiRecommendation: string;
+  aiMetrics?: AdminAiMetrics;
   fleetList: AdminFleetItem[];
   dispatched: boolean;
 }
@@ -260,9 +273,12 @@ export function getRsvpState(user: User): UserRsvpBundle {
   }
 }
 
-export async function fetchRsvpState(userId: string): Promise<UserRsvpBundle> {
+export async function fetchRsvpState(
+  userId: string,
+  rain = false
+): Promise<UserRsvpBundle> {
   const bundle = await apiRequest<UserRsvpBundle>(
-    `/api/pass/${encodeURIComponent(userId)}`
+    `/api/pass/${encodeURIComponent(userId)}?rain=${rain ? 'true' : 'false'}`
   );
   saveRsvpState(userId, bundle);
   return bundle;
@@ -275,8 +291,10 @@ export async function getAllStudents(): Promise<User[]> {
   return users.map((user) => toUser(user));
 }
 
-export async function getAdminDashboard(): Promise<AdminDashboard> {
-  return apiRequest<AdminDashboard>('/api/admin/dashboard');
+export async function getAdminDashboard(rain = false): Promise<AdminDashboard> {
+  return apiRequest<AdminDashboard>(
+    `/api/admin/dashboard?rain=${rain ? 'true' : 'false'}`
+  );
 }
 
 export async function approveExtraShuttleDispatch(): Promise<boolean> {
@@ -307,13 +325,14 @@ export async function registerStudent(input: {
 
 export async function confirmRsvp(
   user: User,
-  direction: RideDirection
+  direction: RideDirection,
+  rain = false
 ): Promise<UserRsvpBundle> {
   await apiRequest(
     '/api/rsvp/confirm',
-    jsonRequest({ userId: user.id, direction })
+    jsonRequest({ userId: user.id, direction, rain })
   );
-  return fetchRsvpState(user.id);
+  return fetchRsvpState(user.id, rain);
 }
 
 export async function skipRsvp(
@@ -357,13 +376,14 @@ export async function fetchShuttleSlots(
 export async function bookCustomOrReschedulePass(
   user: User,
   direction: RideDirection,
-  newTime12h: string
+  newTime12h: string,
+  rain = false
 ): Promise<UserRsvpBundle> {
   await apiRequest(
     '/api/pass/custom',
-    jsonRequest({ userId: user.id, direction, newTime: newTime12h })
+    jsonRequest({ userId: user.id, direction, newTime: newTime12h, rain })
   );
-  return fetchRsvpState(user.id);
+  return fetchRsvpState(user.id, rain);
 }
 
 const DEFAULT_CARPOOL_MATCHES: CarpoolMatch[] = [
