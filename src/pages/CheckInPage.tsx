@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  fetchRsvpState,
   getTomorrowSchedule,
   getCheckInState,
   simulateCardTap,
@@ -105,9 +106,16 @@ export function CheckInPage({
   }
 
   async function handleRefresh() {
+    if (isBusy) return;
     setIsBusy(true);
     try {
-      setSimState(await getCheckInState(user.id, direction, slot));
+      const [latestCheckIn, latestRsvp] = await Promise.all([
+        getCheckInState(user.id, direction, slot),
+        fetchRsvpState(user.id),
+      ]);
+      setSimState(latestCheckIn);
+      onSyncState(user, latestRsvp);
+      onToast('Live shuttle status refreshed');
     } catch (error) {
       onToast(error instanceof Error ? error.message : 'Unable to refresh shuttle status.');
     } finally {
@@ -155,10 +163,10 @@ export function CheckInPage({
             type="button"
             disabled={isBusy}
             onClick={() => void handleRefresh()}
-            className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 hover:text-slate-700 transition cursor-pointer"
+            className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100 text-[10px] font-medium text-slate-500 hover:text-slate-800 disabled:opacity-50 transition cursor-pointer"
           >
-            <RotateCcw className="w-3 h-3" />
-            <span>Refresh status</span>
+            <RotateCcw className={`w-3 h-3 ${isBusy ? 'animate-spin' : ''}`} />
+            <span>{isBusy ? 'Refreshing...' : 'Refresh status'}</span>
           </button>
         </div>
 
