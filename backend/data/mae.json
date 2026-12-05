@@ -1,0 +1,20 @@
+[
+  {
+    "metric":"Delay prediction MAE (minutes)",
+    "baseline_MAE":1.763,
+    "AI_MAE":0.789,
+    "improvement_pct":55.3
+  },
+  {
+    "metric":"No-show prediction MAE (per booking)",
+    "baseline_MAE":0.387,
+    "AI_MAE":0.319,
+    "improvement_pct":17.6
+  },
+  {
+    "metric":"No-show count per slot MAE (passengers)",
+    "baseline_MAE":1.044,
+    "AI_MAE":0.984,
+    "improvement_pct":5.7
+  }
+]

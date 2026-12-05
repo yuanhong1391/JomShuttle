@@ -158,6 +158,26 @@ class BackendApiTests(unittest.TestCase):
         )
         self.assertEqual(blocked_rsvp.status_code, 409)
 
+    def test_ai_slots_endpoint_returns_12_slots_with_peak_full_and_tight_capacity(self) -> None:
+        slots_resp = self.client.get(
+            "/api/shuttle/slots", params={"direction": "toCampus"}
+        )
+        self.assertEqual(slots_resp.status_code, 200)
+        slots = slots_resp.json()
+        self.assertEqual(len(slots), 12)
+        by_time = {item["slotTime"]: item for item in slots}
+        self.assertTrue(by_time["07:20 AM"]["isFull"])
+        self.assertEqual(by_time["07:40 AM"]["seatsLeft"], 2)
+        self.assertEqual(by_time["08:00 AM"]["seatsLeft"], 4)
+
+        standby = self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S002", "direction": "toCampus", "newTime": "07:20 AM"},
+        )
+        self.assertEqual(standby.status_code, 200)
+        self.assertEqual(standby.json()["seatStatus"], "full_standby")
+        self.assertIn("predicted no-show rate", standby.json()["aiReason"])
+
 
 if __name__ == "__main__":
     unittest.main()

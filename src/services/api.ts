@@ -338,6 +338,22 @@ export async function releaseSeat(
   return fetchRsvpState(user.id);
 }
 
+export interface ShuttleSlotOption {
+  slotTime: string;
+  booked: number;
+  capacity: number;
+  seatsLeft: number;
+  isFull: boolean;
+}
+
+export async function fetchShuttleSlots(
+  direction: RideDirection
+): Promise<ShuttleSlotOption[]> {
+  return apiRequest<ShuttleSlotOption[]>(
+    `/api/shuttle/slots?direction=${encodeURIComponent(direction)}`
+  );
+}
+
 export async function bookCustomOrReschedulePass(
   user: User,
   direction: RideDirection,

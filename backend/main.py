@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .allocator import allocate_slot
+from .allocator import allocate_custom_slot, allocate_slot, get_direction_slots
 
 
 Direction = Literal["toCampus", "returnHome"]
@@ -184,10 +184,10 @@ def _seed(connection: sqlite3.Connection) -> None:
 
     service_date = _next_service_date().isoformat()
     seed_fleet = (
-        ("Shuttle #01", "toCampus", "07:30 AM", 40, 40, 40, "Full"),
+        ("Shuttle #01", "toCampus", "07:20 AM", 40, 40, 40, "Full"),
         ("Shuttle #02", "toCampus", "07:40 AM", 40, 38, 38, "Boarding"),
-        ("Shuttle #03", "toCampus", "08:00 AM", 40, 31, 0, "Scheduled"),
-        ("Shuttle #05", "returnHome", "04:45 PM", 40, 0, 0, "Scheduled"),
+        ("Shuttle #03", "toCampus", "08:00 AM", 40, 36, 0, "Scheduled"),
+        ("Shuttle #05", "returnHome", "04:40 PM", 40, 0, 0, "Scheduled"),
     )
     for name, direction, slot, capacity, booked, boarded, status in seed_fleet:
         exists = connection.execute(
@@ -260,6 +260,7 @@ def _default_state(
         direction,
         user["reliability_score"],
         user["no_show_count"],
+        day=_day_name(service_date),
     )
     return {
         "status": "unconfirmed",
@@ -568,6 +569,7 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 payload.direction,
                 user["reliability_score"],
                 user["no_show_count"],
+                day=_day_name(service_date),
             )
             reservation = _reserve(
                 connection,
@@ -660,6 +662,9 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
     def custom_pass(payload: CustomPassInput, request: Request) -> dict[str, object]:
         service_date = _next_service_date()
         slot = _format_time(_parse_time(payload.newTime))
+        ai_custom = allocate_custom_slot(
+            slot, payload.direction, day=_day_name(service_date)
+        )
         with database(request.app.state.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             user = _get_user(connection, payload.userId)
@@ -670,12 +675,56 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 user,
                 payload.direction,
                 service_date,
-                slot,
+                ai_custom["assignedSlot"],
                 "custom",
-                _format_time(_parse_time(slot) + timedelta(minutes=5)),
-                "Custom slot · Standard allocation with 5-min boarding buffer",
+                ai_custom["predictedBoardingTime"],
+                ai_custom["aiReason"],
             )
             return _reservation_state(reservation)
+
+    @app.get("/api/shuttle/slots")
+    def get_shuttle_slots(
+        request: Request,
+        direction: Direction = "toCampus",
+    ) -> list[dict[str, object]]:
+        service_date = _next_service_date()
+        default_slots = get_direction_slots(direction, day=_day_name(service_date))
+        with database(request.app.state.database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT slot_time,
+                       COALESCE(SUM(booked_count), 0) AS booked,
+                       COALESCE(SUM(capacity), 0) AS capacity
+                FROM shuttles
+                WHERE service_date = ? AND direction = ?
+                GROUP BY slot_time
+                """,
+                (service_date.isoformat(), direction),
+            ).fetchall()
+            counts_by_slot = {
+                row["slot_time"]: (int(row["booked"]), int(row["capacity"]))
+                for row in rows
+            }
+            ordered_slots = list(default_slots)
+            for slot_time in counts_by_slot:
+                if slot_time not in ordered_slots:
+                    ordered_slots.append(slot_time)
+            ordered_slots.sort(key=lambda value: _parse_time(value))
+
+            result: list[dict[str, object]] = []
+            for slot_time in ordered_slots:
+                booked, capacity = counts_by_slot.get(slot_time, (0, 40))
+                seats_left = max(0, capacity - booked)
+                result.append(
+                    {
+                        "slotTime": slot_time,
+                        "booked": booked,
+                        "capacity": capacity,
+                        "seatsLeft": seats_left,
+                        "isFull": seats_left == 0,
+                    }
+                )
+            return result
 
     @app.get("/api/shuttle/live/{slot}")
     def get_live_shuttle(
@@ -923,6 +972,9 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
         direction: Direction = "toCampus" if payload.direction == "to_campus" else "returnHome"
         service_date = _next_service_date()
         slot = _format_time(_parse_time(payload.requestedTime))
+        ai_custom = allocate_custom_slot(
+            slot, direction, day=_day_name(service_date)
+        )
         with database(request.app.state.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             user = _get_user(connection, payload.userId)
@@ -931,10 +983,10 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 user,
                 direction,
                 service_date,
-                slot,
+                ai_custom["assignedSlot"],
                 "custom",
-                _format_time(_parse_time(slot) + timedelta(minutes=5)),
-                "Custom slot · Standard allocation with 5-min boarding buffer",
+                ai_custom["predictedBoardingTime"],
+                ai_custom["aiReason"],
             )
             return {
                 "id": f"CR-{reservation['id']}",

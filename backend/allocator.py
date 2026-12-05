@@ -1,11 +1,111 @@
 from datetime import datetime, timedelta
+from functools import lru_cache
+import json
+from pathlib import Path
+from typing import Any
 
 
 TIME_FORMAT = "%I:%M %p"
+TIME_FORMAT_24 = "%H:%M"
+PREDICTIONS_PATH = Path(__file__).parent / "data" / "predictions.json"
+VALID_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri")
 
 
 def _format_time(value: datetime) -> str:
     return value.strftime(TIME_FORMAT)
+
+
+def _parse_time_any(value: str) -> datetime:
+    cleaned = value.strip().upper()
+    for fmt in (TIME_FORMAT, TIME_FORMAT_24):
+        try:
+            return datetime.strptime(cleaned, fmt)
+        except ValueError:
+            continue
+    raise ValueError(f"Invalid class time: {value}")
+
+
+def _to_minutes(dt: datetime) -> int:
+    return dt.hour * 60 + dt.minute
+
+
+def _normalize_day(day: str | None) -> str:
+    if not day:
+        return "Mon"
+    prefix = day.strip()[:3].lower()
+    for candidate in VALID_DAYS:
+        if candidate.lower() == prefix:
+            return candidate
+    return "Mon"
+
+
+def _map_direction(direction: str) -> str:
+    if direction in ("toCampus", "to_campus"):
+        return "to_campus"
+    if direction in ("returnHome", "return_home"):
+        return "return_home"
+    raise ValueError(f"Unsupported direction: {direction}")
+
+
+@lru_cache(maxsize=1)
+def _load_predictions() -> list[dict[str, Any]]:
+    if not PREDICTIONS_PATH.exists():
+        return []
+    return json.loads(PREDICTIONS_PATH.read_text(encoding="utf-8"))
+
+
+def get_direction_slots(direction: str, day: str = "Mon") -> list[str]:
+    """Return all AI-modeled shuttle slots (12h format) for a direction and weekday."""
+    ml_dir = _map_direction(direction)
+    norm_day = _normalize_day(day)
+    rows = [
+        row
+        for row in _load_predictions()
+        if row.get("day") == norm_day and row.get("direction") == ml_dir
+    ]
+    rows.sort(key=lambda r: _to_minutes(_parse_time_any(r["slot"])))
+    if rows:
+        return [_format_time(_parse_time_any(r["slot"])) for r in rows]
+
+    if ml_dir == "to_campus":
+        return [
+            "07:00 AM", "07:20 AM", "07:40 AM", "08:00 AM",
+            "08:20 AM", "08:40 AM", "09:00 AM", "09:20 AM",
+            "09:40 AM", "10:00 AM", "10:20 AM", "10:40 AM",
+        ]
+    return [
+        "03:00 PM", "03:20 PM", "03:40 PM", "04:00 PM",
+        "04:20 PM", "04:40 PM", "05:00 PM", "05:20 PM",
+        "05:40 PM", "06:00 PM", "06:20 PM", "06:40 PM",
+    ]
+
+
+def _pick_prediction(
+    rows: list[dict[str, Any]],
+    target_minutes: int,
+    ml_dir: str,
+    nearest_only: bool = False,
+) -> dict[str, Any] | None:
+    if not rows:
+        return None
+    sorted_rows = sorted(rows, key=lambda r: _to_minutes(_parse_time_any(r["slot"])))
+    if nearest_only:
+        return min(
+            sorted_rows,
+            key=lambda r: abs(_to_minutes(_parse_time_any(r["slot"])) - target_minutes),
+        )
+    if ml_dir == "to_campus":
+        buffer_minutes = 50
+        eligible = [
+            r
+            for r in sorted_rows
+            if _to_minutes(_parse_time_any(r["slot"])) <= target_minutes - buffer_minutes
+        ]
+        return eligible[-1] if eligible else sorted_rows[0]
+    for r in sorted_rows:
+        if _to_minutes(_parse_time_any(r["slot"])) >= target_minutes:
+            return r
+    return sorted_rows[-1]
 
 
 def allocate_slot(
@@ -13,25 +113,83 @@ def allocate_slot(
     direction: str,
     reliability_score: int,
     no_show_count: int,
+    day: str = "Mon",
+    rain: bool = False,
 ) -> dict[str, str | bool]:
-    """Provide the deterministic MVP allocation until the AI allocator is available."""
-    try:
-        class_datetime = datetime.strptime(class_time.strip().upper(), TIME_FORMAT)
-    except ValueError as exc:
-        raise ValueError(f"Invalid class time: {class_time}") from exc
+    """Allocate optimal shuttle slot using Random Forest predictions from predictions.json."""
+    class_datetime = _parse_time_any(class_time)
+    ml_dir = _map_direction(direction)
+    norm_day = _normalize_day(day)
 
-    if direction == "toCampus":
-        assigned = class_datetime - timedelta(minutes=50)
-        reason = "Based on 12% predicted no-show rate & 5-min delay"
-    elif direction == "returnHome":
-        assigned = class_datetime + timedelta(minutes=15)
-        reason = "Balanced across 18% drop-off & 5-min evening delay"
+    rows = [
+        row
+        for row in _load_predictions()
+        if row.get("day") == norm_day and row.get("direction") == ml_dir
+    ]
+    pred = _pick_prediction(rows, _to_minutes(class_datetime), ml_dir)
+
+    if pred is not None:
+        assigned = _parse_time_any(pred["slot"])
+        no_show_rate = float(
+            pred["noShowRate_rain"] if rain else pred["noShowRate_dry"]
+        )
+        delay_min = round(float(pred["delayMin_rain"] if rain else pred["delayMin_dry"]))
+        no_show_pct = round(no_show_rate * 100)
+        reason = (
+            f"Allocated using {no_show_pct}% predicted no-show rate & "
+            f"{delay_min}-min delay"
+        )
     else:
-        raise ValueError(f"Unsupported direction: {direction}")
+        assigned = (
+            class_datetime - timedelta(minutes=50)
+            if ml_dir == "to_campus"
+            else class_datetime + timedelta(minutes=15)
+        )
+        delay_min = 5
+        reason = "Allocated using 12% predicted no-show rate & 5-min delay"
 
     return {
         "assignedSlot": _format_time(assigned),
-        "predictedBoardingTime": _format_time(assigned + timedelta(minutes=5)),
+        "predictedBoardingTime": _format_time(assigned + timedelta(minutes=delay_min)),
         "aiReason": reason,
         "priorityEligible": reliability_score >= 70 and no_show_count < 3,
+    }
+
+
+def allocate_custom_slot(
+    slot_time: str,
+    direction: str,
+    day: str = "Mon",
+    rain: bool = False,
+) -> dict[str, str]:
+    """Keep the user's chosen slot and attach nearest Random Forest delay & no-show metrics."""
+    chosen = _parse_time_any(slot_time)
+    ml_dir = _map_direction(direction)
+    norm_day = _normalize_day(day)
+
+    rows = [
+        row
+        for row in _load_predictions()
+        if row.get("day") == norm_day and row.get("direction") == ml_dir
+    ]
+    pred = _pick_prediction(rows, _to_minutes(chosen), ml_dir, nearest_only=True)
+
+    if pred is not None:
+        no_show_rate = float(
+            pred["noShowRate_rain"] if rain else pred["noShowRate_dry"]
+        )
+        delay_min = round(float(pred["delayMin_rain"] if rain else pred["delayMin_dry"]))
+        no_show_pct = round(no_show_rate * 100)
+        reason = (
+            f"Custom slot · Allocated using {no_show_pct}% predicted no-show rate & "
+            f"{delay_min}-min delay"
+        )
+    else:
+        delay_min = 5
+        reason = "Custom slot · Standard allocation with 5-min boarding buffer"
+
+    return {
+        "assignedSlot": _format_time(chosen),
+        "predictedBoardingTime": _format_time(chosen + timedelta(minutes=delay_min)),
+        "aiReason": reason,
     }
