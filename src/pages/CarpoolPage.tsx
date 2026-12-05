@@ -165,6 +165,8 @@ export function CarpoolPage({
   }
 
   const parsedFare = Math.max(1, Number(totalFare) || 10);
+  const activeSplitId =
+    splits.find((item) => item.memberIds.includes(userId))?.id ?? null;
 
   return (
     <div className="flex-1 overflow-hidden flex flex-col px-5 py-3">
@@ -181,8 +183,14 @@ export function CarpoolPage({
 
         <button
           type="button"
+          disabled={activeSplitId !== null}
+          title={
+            activeSplitId !== null
+              ? 'Leave or cancel your current Grab Split first'
+              : 'Start a new Grab Split'
+          }
           onClick={() => setIsStartOpen(true)}
-          className="shrink-0 h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer"
+          className="shrink-0 h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Start a Split</span>
@@ -329,11 +337,22 @@ export function CarpoolPage({
                   ) : (
                     <button
                       type="button"
-                      disabled={isBusy || isFull}
+                      disabled={isBusy || isFull || activeSplitId !== null}
+                      title={
+                        activeSplitId !== null
+                          ? 'Leave your current Grab Split first'
+                          : undefined
+                      }
                       onClick={() => void handleJoin(split)}
-                      className="shrink-0 h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50 text-white text-xs font-medium transition cursor-pointer"
+                      className="shrink-0 h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-medium transition cursor-pointer"
                     >
-                      {isFull ? 'Full' : isBusy ? 'Joining...' : 'Join Split'}
+                      {isFull
+                        ? 'Full'
+                        : activeSplitId !== null
+                          ? 'In a Split'
+                          : isBusy
+                            ? 'Joining...'
+                            : 'Join Split'}
                     </button>
                   )}
                 </div>

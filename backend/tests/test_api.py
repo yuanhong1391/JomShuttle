@@ -244,6 +244,18 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(pass_state["status"], "released")
         login_after = self.client.post("/api/auth/login", json={"id": "S001"}).json()
         self.assertEqual(login_after["reliabilityScore"], 98)
+
+        # Already in Split #1 -> cannot join Split #2 or start another split
+        double_join = self.client.post(
+            f"/api/carpool/splits/{splits_dry[1]['id']}/join",
+            json={"userId": "S001", "rain": False},
+        )
+        self.assertEqual(double_join.status_code, 409)
+        double_create = self.client.post(
+            "/api/carpool/splits",
+            json={"userId": "S001", "totalFare": 10.0, "minPax": 2},
+        )
+        self.assertEqual(double_create.status_code, 409)
         with closing(sqlite3.connect(self.database_path)) as connection:
             booked = connection.execute(
                 "SELECT booked_count FROM shuttles WHERE slot_time = '08:00 AM'"

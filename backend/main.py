@@ -1202,6 +1202,19 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
         )
         return str(reservation["assigned_slot"])
 
+    def _find_user_active_split(
+        connection: sqlite3.Connection, user_id: str
+    ) -> sqlite3.Row | None:
+        rows = connection.execute("SELECT * FROM carpool_splits").fetchall()
+        for row in rows:
+            try:
+                members = json.loads(row["member_ids"])
+            except ValueError:
+                members = []
+            if isinstance(members, list) and user_id in members:
+                return row
+        return None
+
     @app.get("/api/carpool/splits")
     def list_carpool_splits(
         request: Request, rain: bool = False
@@ -1226,6 +1239,11 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
         with database(request.app.state.database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             user = _get_user(connection, payload.userId)
+            if _find_user_active_split(connection, user["id"]) is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Leave or cancel your current Grab Split before starting a new one.",
+                )
             cursor = connection.execute(
                 """
                 INSERT INTO carpool_splits
@@ -1267,6 +1285,12 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Carpool split not found.")
+            existing_split = _find_user_active_split(connection, user["id"])
+            if existing_split is not None and int(existing_split["id"]) != split_id:
+                raise HTTPException(
+                    status_code=409,
+                    detail="You are already in an active Grab Split. Leave it first to switch.",
+                )
             members: list[str] = json.loads(row["member_ids"])
             if user["id"] not in members:
                 if len(members) >= int(row["max_pax"]):
