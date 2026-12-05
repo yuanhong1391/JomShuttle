@@ -327,10 +327,22 @@ class BackendApiTests(unittest.TestCase):
         )
         self.assertEqual(late_join.status_code, 409)
 
-        # Rider S001 marks self paid via DuitNow/TnG; Host S003 marks S002 paid
-        paid1 = self.client.post(
+        # Co-rider cannot mark self paid or close a departed trip (403)
+        rider_paid = self.client.post(
             f"/api/carpool/splits/{split_id}/toggle-paid",
             json={"userId": "S001", "targetUserId": "S001"},
+        )
+        self.assertEqual(rider_paid.status_code, 403)
+        rider_leave = self.client.post(
+            f"/api/carpool/splits/{split_id}/leave",
+            json={"userId": "S001"},
+        )
+        self.assertEqual(rider_leave.status_code, 403)
+
+        # Only host (S003) can confirm payments and complete/close the trip
+        paid1 = self.client.post(
+            f"/api/carpool/splits/{split_id}/toggle-paid",
+            json={"userId": "S003", "targetUserId": "S001"},
         ).json()["split"]
         self.assertEqual(paid1["paidCount"], 1)
 
@@ -339,6 +351,13 @@ class BackendApiTests(unittest.TestCase):
             json={"userId": "S003", "targetUserId": "S002"},
         ).json()["split"]
         self.assertEqual(paid2["paidCount"], 2)
+
+        closed = self.client.post(
+            f"/api/carpool/splits/{split_id}/leave",
+            json={"userId": "S003"},
+        )
+        self.assertEqual(closed.status_code, 200)
+        self.assertTrue(closed.json()["deleted"])
 
 
 if __name__ == "__main__":

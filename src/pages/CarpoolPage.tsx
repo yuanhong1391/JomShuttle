@@ -320,7 +320,7 @@ export function CarpoolPage({
               {myDepartedTrip.members.map((member) => {
                 const isMe = member.id === userId;
                 const amHost = myDepartedTrip.hostId === userId;
-                const canToggle = !member.isHost && (amHost || isMe);
+                const canToggle = !member.isHost && amHost;
                 return (
                   <div
                     key={member.id}
@@ -371,11 +371,7 @@ export function CarpoolPage({
                                 : 'bg-slate-900 text-white hover:bg-slate-800'
                             }`}
                           >
-                            {member.paid
-                              ? 'Undo'
-                              : amHost
-                                ? 'Mark Paid'
-                                : 'Pay DuitNow / TnG'}
+                            {member.paid ? 'Undo' : 'Mark Paid'}
                           </button>
                         )}
                       </div>

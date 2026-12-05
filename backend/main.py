@@ -1374,6 +1374,11 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             ).fetchone()
             if row is None:
                 raise HTTPException(status_code=404, detail="Carpool split not found.")
+            if bool(row["departed"]) and user["id"] != row["host_id"]:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only the split host can close a departed trip.",
+                )
             members: list[str] = json.loads(row["member_ids"])
             remaining = [m for m in members if m != user["id"]]
             if user["id"] == row["host_id"] or len(remaining) == 0:
@@ -1452,10 +1457,10 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Member not in this split.")
             if target_id == row["host_id"]:
                 raise HTTPException(status_code=409, detail="Host already fronted the Grab fare.")
-            if actor["id"] != row["host_id"] and actor["id"] != target_id:
+            if actor["id"] != row["host_id"]:
                 raise HTTPException(
                     status_code=403,
-                    detail="Only the host or the rider themselves can update payment status.",
+                    detail="Only the split host can confirm payments.",
                 )
             paid_ids: list[str] = json.loads(row["paid_ids"])
             if target_id in paid_ids:
