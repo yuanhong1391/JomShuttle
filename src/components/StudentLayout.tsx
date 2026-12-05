@@ -16,6 +16,7 @@ import { CustomRideModal } from './CustomRideModal';
 import { HomePage } from '../pages/HomePage';
 import { RsvpPage } from '../pages/RsvpPage';
 import { PassPage } from '../pages/PassPage';
+import { CarpoolPage } from '../pages/CarpoolPage';
 import { CheckInPage } from '../pages/CheckInPage';
 
 interface StudentLayoutProps {
@@ -203,8 +204,23 @@ export function StudentLayout({
             onDirectionChange={setActiveDirection}
             passState={rsvpBundle[activeDirection]}
             onGoToRsvp={() => setActiveTab('rsvp')}
+            onGoToCarpool={() => setActiveTab('carpool')}
             onReleaseSeat={handleReleaseSeat}
             onRescheduleSeat={handleCustomOrRescheduleSeat}
+            onToast={setToastMessage}
+          />
+        )}
+
+        {activeTab === 'carpool' && (
+          <CarpoolPage
+            userId={user.id}
+            isRainy={isRainy}
+            onAutoReleasedSeat={(slot) => {
+              setToastMessage(
+                `Original ${slot} bus seat auto-released to Standby #1 (0 penalty)`
+              );
+              void fetchRsvpState(user.id, isRainy).then(setRsvpBundle);
+            }}
             onToast={setToastMessage}
           />
         )}

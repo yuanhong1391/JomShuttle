@@ -42,7 +42,7 @@ class BackendApiTests(unittest.TestCase):
             }
         self.assertEqual(
             table_names,
-            {"users", "schedules", "shuttles", "reservations"},
+            {"users", "schedules", "shuttles", "reservations", "carpool_splits"},
         )
 
     def test_confirm_custom_replace_and_release_keep_occupancy_consistent(self) -> None:
@@ -213,6 +213,56 @@ class BackendApiTests(unittest.TestCase):
             rain_dash["aiMetrics"]["standbyBufferSeats"],
             dry_dash["aiMetrics"]["standbyBufferSeats"],
         )
+
+    def test_carpool_split_join_dynamic_fare_and_auto_releases_bus_seat(self) -> None:
+        splits_dry = self.client.get("/api/carpool/splits", params={"rain": "false"}).json()
+        splits_rain = self.client.get("/api/carpool/splits", params={"rain": "true"}).json()
+        self.assertEqual(len(splits_dry), 2)
+        self.assertEqual(splits_dry[0]["currentPax"], 1)
+        self.assertEqual(splits_dry[0]["minPax"], 2)
+        self.assertEqual(splits_dry[0]["status"], "waiting")
+        self.assertGreater(
+            splits_rain[0]["estimatedTimeSavedMins"],
+            splits_dry[0]["estimatedTimeSavedMins"],
+        )
+
+        # S001 confirms morning shuttle (08:00 AM, 36 -> 37), then joins Grab Split #1
+        self.client.post("/api/rsvp/confirm", json={"userId": "S001", "direction": "toCampus"})
+        joined = self.client.post(
+            f"/api/carpool/splits/{splits_dry[0]['id']}/join",
+            json={"userId": "S001", "rain": False},
+        )
+        self.assertEqual(joined.status_code, 200)
+        body = joined.json()
+        self.assertEqual(body["split"]["currentPax"], 2)
+        self.assertEqual(body["split"]["status"], "ready")
+        self.assertEqual(body["split"]["currentPerPax"], 5.0)
+        self.assertEqual(body["autoReleasedSlot"], "08:00 AM")
+
+        # Bus seat returned to 36 and reliability score stays 98 (0 penalty)
+        pass_state = self.client.get("/api/pass/S001").json()["toCampus"]
+        self.assertEqual(pass_state["status"], "released")
+        login_after = self.client.post("/api/auth/login", json={"id": "S001"}).json()
+        self.assertEqual(login_after["reliabilityScore"], 98)
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            booked = connection.execute(
+                "SELECT booked_count FROM shuttles WHERE slot_time = '08:00 AM'"
+            ).fetchone()[0]
+        self.assertEqual(booked, 36)
+
+        # Creating a new split works cleanly
+        created = self.client.post(
+            "/api/carpool/splits",
+            json={
+                "userId": "S002",
+                "totalFare": 12.0,
+                "minPax": 3,
+                "leavingInMins": 5,
+                "pickupPoint": "LRT Bukit Jalil Exit B",
+            },
+        )
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(created.json()["split"]["fullPerPax"], 3.0)
 
 
 if __name__ == "__main__":

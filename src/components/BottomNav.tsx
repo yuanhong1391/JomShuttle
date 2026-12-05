@@ -1,6 +1,6 @@
-import { Home, CalendarCheck, Ticket, ScanLine } from 'lucide-react';
+import { Home, CalendarCheck, Ticket, Users, ScanLine } from 'lucide-react';
 
-export type StudentTab = 'home' | 'rsvp' | 'pass' | 'checkin';
+export type StudentTab = 'home' | 'rsvp' | 'pass' | 'carpool' | 'checkin';
 
 interface BottomNavProps {
   activeTab: StudentTab;
@@ -11,6 +11,7 @@ const NAV_ITEMS: { id: StudentTab; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'rsvp', label: 'RSVP', icon: CalendarCheck },
   { id: 'pass', label: 'Pass', icon: Ticket },
+  { id: 'carpool', label: 'Carpool', icon: Users },
   { id: 'checkin', label: 'Check-In', icon: ScanLine },
 ];
 
@@ -18,9 +19,9 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Primary navigation"
-      className="shrink-0 bg-white border-t border-slate-200/80 px-3 pt-2 pb-2.5"
+      className="shrink-0 bg-white border-t border-slate-200/80 px-2 pt-2 pb-2.5"
     >
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-5 gap-0.5">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -36,11 +37,11 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
               }`}
             >
               <Icon
-                className="w-[19px] h-[19px]"
+                className="w-[18px] h-[18px]"
                 strokeWidth={isActive ? 2.1 : 1.75}
               />
               <span
-                className={`text-[11px] leading-none ${
+                className={`text-[10px] leading-none ${
                   isActive ? 'font-semibold' : 'font-medium'
                 }`}
               >

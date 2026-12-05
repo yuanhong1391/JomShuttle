@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -111,6 +112,20 @@ class CustomRideInput(BaseModel):
     rain: bool = False
 
 
+class CreateCarpoolSplitInput(BaseModel):
+    userId: str
+    totalFare: float = 10.0
+    minPax: int = 2
+    leavingInMins: int = 5
+    pickupPoint: str = "LRT Bukit Jalil Exit B"
+    rain: bool = False
+
+
+class CarpoolMemberInput(BaseModel):
+    userId: str
+    rain: bool = False
+
+
 @contextmanager
 def database(path: Path) -> Generator[sqlite3.Connection, None, None]:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,6 +212,20 @@ def _schema(connection: sqlite3.Connection) -> None:
             shuttle_id INTEGER REFERENCES shuttles(id),
             UNIQUE (student_id, direction, service_date)
         );
+        CREATE TABLE IF NOT EXISTS carpool_splits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            host_id TEXT NOT NULL,
+            host_name TEXT NOT NULL,
+            host_score INTEGER NOT NULL DEFAULT 98,
+            route TEXT NOT NULL DEFAULT 'LRT Bukit Jalil → APU',
+            pickup_point TEXT NOT NULL DEFAULT 'LRT Bukit Jalil Exit B',
+            total_fare REAL NOT NULL DEFAULT 10.0,
+            min_pax INTEGER NOT NULL DEFAULT 2 CHECK (min_pax BETWEEN 2 AND 4),
+            max_pax INTEGER NOT NULL DEFAULT 4,
+            leaving_in_mins INTEGER NOT NULL DEFAULT 5,
+            member_ids TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL
+        );
         """
     )
 
@@ -247,6 +276,49 @@ def _seed(connection: sqlite3.Connection) -> None:
                 """,
                 (name, direction, slot, service_date, capacity, booked, boarded, status),
             )
+
+    existing_splits = connection.execute(
+        "SELECT COUNT(*) AS count FROM carpool_splits"
+    ).fetchone()["count"]
+    if existing_splits == 0:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        seed_splits = (
+            (
+                "S003",
+                "Nurul Izzah Azman",
+                99,
+                "LRT Bukit Jalil → APU",
+                "LRT Bukit Jalil Exit B",
+                10.0,
+                2,
+                4,
+                4,
+                json.dumps(["S003"]),
+                now_iso,
+            ),
+            (
+                "S004",
+                "Kavitha Subramaniam",
+                95,
+                "LRT Bukit Jalil → APU",
+                "LRT Bukit Jalil Exit B",
+                10.0,
+                4,
+                4,
+                7,
+                json.dumps(["S004", "S005", "S006"]),
+                now_iso,
+            ),
+        )
+        connection.executemany(
+            """
+            INSERT INTO carpool_splits
+                (host_id, host_name, host_score, route, pickup_point,
+                 total_fare, min_pax, max_pax, leaving_in_mins, member_ids, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            seed_splits,
+        )
 
 
 def _user_payload(row: sqlite3.Row) -> dict[str, object]:
@@ -1068,6 +1140,175 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 "requestedTime": slot,
                 "priority": "standard",
                 "createdAt": datetime.now(timezone.utc).isoformat(),
+            }
+
+    def _carpool_split_payload(
+        row: sqlite3.Row, rain: bool = False
+    ) -> dict[str, object]:
+        try:
+            members = json.loads(row["member_ids"])
+            if not isinstance(members, list):
+                members = []
+        except ValueError:
+            members = []
+        current_pax = len(members)
+        max_pax = int(row["max_pax"])
+        min_pax = int(row["min_pax"])
+        total_fare = float(row["total_fare"])
+        effective_pax = max(1, current_pax)
+        next_pax = min(max_pax, current_pax + 1)
+        ai_delay_bonus = 22 if rain else 14
+        return {
+            "id": int(row["id"]),
+            "hostId": row["host_id"],
+            "hostName": row["host_name"],
+            "hostScore": int(row["host_score"]),
+            "verified": True,
+            "route": row["route"],
+            "pickupPoint": row["pickup_point"],
+            "totalFare": round(total_fare, 2),
+            "minPax": min_pax,
+            "maxPax": max_pax,
+            "currentPax": current_pax,
+            "memberIds": members,
+            "currentPerPax": round(total_fare / effective_pax, 2),
+            "nextJoinPerPax": round(total_fare / max(1, next_pax), 2),
+            "fullPerPax": round(total_fare / max(1, max_pax), 2),
+            "status": "ready" if current_pax >= min_pax else "waiting",
+            "leavingInMins": int(row["leaving_in_mins"]),
+            "estimatedTimeSavedMins": ai_delay_bonus,
+        }
+
+    def _auto_release_active_bus_seat(
+        connection: sqlite3.Connection,
+        user: sqlite3.Row,
+        service_date: date,
+    ) -> str | None:
+        reservation = connection.execute(
+            """
+            SELECT * FROM reservations
+            WHERE student_id = ? AND service_date = ? AND boarding_status = 'reserved'
+            ORDER BY CASE direction WHEN 'toCampus' THEN 0 ELSE 1 END
+            LIMIT 1
+            """,
+            (user["id"], service_date.isoformat()),
+        ).fetchone()
+        if reservation is None:
+            return None
+        _release_count(connection, reservation)
+        connection.execute(
+            "UPDATE reservations SET boarding_status = 'released' WHERE id = ?",
+            (reservation["id"],),
+        )
+        return str(reservation["assigned_slot"])
+
+    @app.get("/api/carpool/splits")
+    def list_carpool_splits(
+        request: Request, rain: bool = False
+    ) -> list[dict[str, object]]:
+        with database(request.app.state.database_path) as connection:
+            rows = connection.execute(
+                "SELECT * FROM carpool_splits ORDER BY leaving_in_mins ASC, id ASC"
+            ).fetchall()
+            return [_carpool_split_payload(row, rain=rain) for row in rows]
+
+    @app.post("/api/carpool/splits")
+    def create_carpool_split(
+        payload: CreateCarpoolSplitInput, request: Request
+    ) -> dict[str, object]:
+        if payload.minPax not in (2, 3, 4):
+            raise HTTPException(status_code=422, detail="minPax must be 2, 3, or 4.")
+        if payload.totalFare <= 0 or payload.totalFare > 100:
+            raise HTTPException(status_code=422, detail="totalFare must be between RM 1 and RM 100.")
+        pickup = payload.pickupPoint.strip() or "LRT Bukit Jalil Exit B"
+        leaving = max(1, min(30, int(payload.leavingInMins)))
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            cursor = connection.execute(
+                """
+                INSERT INTO carpool_splits
+                    (host_id, host_name, host_score, route, pickup_point,
+                     total_fare, min_pax, max_pax, leaving_in_mins, member_ids, created_at)
+                VALUES (?, ?, ?, 'LRT Bukit Jalil → APU', ?, ?, ?, 4, ?, ?, ?)
+                """,
+                (
+                    user["id"],
+                    user["name"],
+                    int(user["reliability_score"]),
+                    pickup,
+                    round(float(payload.totalFare), 2),
+                    payload.minPax,
+                    leaving,
+                    json.dumps([user["id"]]),
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+            created = connection.execute(
+                "SELECT * FROM carpool_splits WHERE id = ?", (cursor.lastrowid,)
+            ).fetchone()
+            released_slot = _auto_release_active_bus_seat(connection, user, service_date)
+            return {
+                "split": _carpool_split_payload(created, rain=payload.rain),
+                "autoReleasedSlot": released_slot,
+            }
+
+    @app.post("/api/carpool/splits/{split_id}/join")
+    def join_carpool_split(
+        split_id: int, payload: CarpoolMemberInput, request: Request
+    ) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            row = connection.execute(
+                "SELECT * FROM carpool_splits WHERE id = ?", (split_id,)
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Carpool split not found.")
+            members: list[str] = json.loads(row["member_ids"])
+            if user["id"] not in members:
+                if len(members) >= int(row["max_pax"]):
+                    raise HTTPException(status_code=409, detail="This Grab Split is already full (4/4).")
+                members.append(user["id"])
+                connection.execute(
+                    "UPDATE carpool_splits SET member_ids = ? WHERE id = ?",
+                    (json.dumps(members), split_id),
+                )
+            updated = connection.execute(
+                "SELECT * FROM carpool_splits WHERE id = ?", (split_id,)
+            ).fetchone()
+            released_slot = _auto_release_active_bus_seat(connection, user, service_date)
+            return {
+                "split": _carpool_split_payload(updated, rain=payload.rain),
+                "autoReleasedSlot": released_slot,
+            }
+
+    @app.post("/api/carpool/splits/{split_id}/leave")
+    def leave_carpool_split(
+        split_id: int, payload: CarpoolMemberInput, request: Request
+    ) -> dict[str, object]:
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            row = connection.execute(
+                "SELECT * FROM carpool_splits WHERE id = ?", (split_id,)
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Carpool split not found.")
+            members: list[str] = json.loads(row["member_ids"])
+            if user["id"] in members:
+                members = [m for m in members if m != user["id"]]
+                connection.execute(
+                    "UPDATE carpool_splits SET member_ids = ? WHERE id = ?",
+                    (json.dumps(members), split_id),
+                )
+            updated = connection.execute(
+                "SELECT * FROM carpool_splits WHERE id = ?", (split_id,)
+            ).fetchone()
+            return {
+                "split": _carpool_split_payload(updated, rain=payload.rain),
             }
 
     return app

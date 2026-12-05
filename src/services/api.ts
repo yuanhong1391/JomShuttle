@@ -70,6 +70,69 @@ export interface UserRsvpBundle {
   returnHome: DirectionRsvpState;
 }
 
+export interface CarpoolSplit {
+  id: number;
+  hostId: string;
+  hostName: string;
+  hostScore: number;
+  verified: boolean;
+  route: string;
+  pickupPoint: string;
+  totalFare: number;
+  minPax: number;
+  maxPax: number;
+  currentPax: number;
+  memberIds: string[];
+  currentPerPax: number;
+  nextJoinPerPax: number;
+  fullPerPax: number;
+  status: 'ready' | 'waiting';
+  leavingInMins: number;
+  estimatedTimeSavedMins: number;
+}
+
+export async function fetchCarpoolSplits(rain = false): Promise<CarpoolSplit[]> {
+  return apiRequest<CarpoolSplit[]>(
+    `/api/carpool/splits?rain=${rain ? 'true' : 'false'}`
+  );
+}
+
+export async function createCarpoolSplit(params: {
+  userId: string;
+  totalFare: number;
+  minPax: number;
+  leavingInMins: number;
+  pickupPoint: string;
+  rain?: boolean;
+}): Promise<{ split: CarpoolSplit; autoReleasedSlot: string | null }> {
+  return apiRequest<{ split: CarpoolSplit; autoReleasedSlot: string | null }>(
+    '/api/carpool/splits',
+    jsonRequest({ ...params, rain: params.rain ?? false })
+  );
+}
+
+export async function joinCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit; autoReleasedSlot: string | null }> {
+  return apiRequest<{ split: CarpoolSplit; autoReleasedSlot: string | null }>(
+    `/api/carpool/splits/${splitId}/join`,
+    jsonRequest({ userId, rain })
+  );
+}
+
+export async function leaveCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit }> {
+  return apiRequest<{ split: CarpoolSplit }>(
+    `/api/carpool/splits/${splitId}/leave`,
+    jsonRequest({ userId, rain })
+  );
+}
+
 export interface CarpoolMatch {
   id: string;
   driverName: string;

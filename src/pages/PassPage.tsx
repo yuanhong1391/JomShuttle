@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CreditCard, QrCode, Ticket } from 'lucide-react';
+import { ArrowRight, CreditCard, QrCode, Ticket, Zap } from 'lucide-react';
 import type {
   DirectionRsvpState,
   RideDirection,
@@ -7,7 +7,6 @@ import type {
 } from '../services/api';
 import { BackupQrModal } from '../components/BackupQrModal';
 import { CustomRideModal } from '../components/CustomRideModal';
-import { CarpoolPage } from './CarpoolPage';
 
 interface PassPageProps {
   user: User;
@@ -15,6 +14,7 @@ interface PassPageProps {
   onDirectionChange: (direction: RideDirection) => void;
   passState: DirectionRsvpState;
   onGoToRsvp: () => void;
+  onGoToCarpool: () => void;
   onReleaseSeat: (direction: RideDirection) => Promise<void>;
   onRescheduleSeat: (
     direction: RideDirection,
@@ -29,13 +29,13 @@ export function PassPage({
   onDirectionChange,
   passState,
   onGoToRsvp,
+  onGoToCarpool,
   onReleaseSeat,
   onRescheduleSeat,
   onToast,
 }: PassPageProps) {
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
-  const [showCarpool, setShowCarpool] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
 
   const isToCampus = direction === 'toCampus';
@@ -55,17 +55,6 @@ export function PassPage({
     } finally {
       setIsReleasing(false);
     }
-  }
-
-  if (showCarpool) {
-    return (
-      <CarpoolPage
-        userId={user.id}
-        direction={direction}
-        onBack={() => setShowCarpool(false)}
-        onToast={onToast}
-      />
-    );
   }
 
   return (
@@ -232,7 +221,25 @@ export function PassPage({
           </section>
 
           {/* Bottom Action Area */}
-          <section className="pt-3 shrink-0">
+          <section className="pt-2.5 space-y-2 shrink-0">
+            {!isBoarded && !isStandby && (
+              <button
+                type="button"
+                onClick={onGoToCarpool}
+                className="w-full rounded-xl bg-sky-50 hover:bg-sky-100/70 border border-sky-200/80 text-sky-900 px-3.5 py-2 flex items-center justify-between gap-2 transition cursor-pointer text-left"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium truncate">
+                  <Zap className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span className="truncate">
+                    Grab Split leaving in 4m (RM 2.50–5.00/pax)
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-sky-800 shrink-0">
+                  Switch &rarr;
+                </span>
+              </button>
+            )}
+
             {!isStandby || isBoarded ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -255,10 +262,10 @@ export function PassPage({
             ) : (
               <button
                 type="button"
-                onClick={() => setShowCarpool(true)}
+                onClick={onGoToCarpool}
                 className="w-full h-12 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
               >
-                <span>Shuttle Full? View Carpool</span>
+                <span>Shuttle Full? View Grab Split Carpool</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}
