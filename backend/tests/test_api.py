@@ -51,7 +51,7 @@ class BackendApiTests(unittest.TestCase):
             json={"userId": "S001", "direction": "toCampus"},
         )
         self.assertEqual(confirmed.status_code, 200)
-        self.assertEqual(confirmed.json()["assignedSlot"], "07:40 AM")
+        self.assertEqual(confirmed.json()["assignedSlot"], "08:00 AM")
 
         custom = self.client.post(
             "/api/pass/custom",
@@ -76,12 +76,12 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(state["status"], "released")
         with closing(sqlite3.connect(self.database_path)) as connection:
             old_slot_count = connection.execute(
-                "SELECT booked_count FROM shuttles WHERE slot_time = '07:40 AM'"
+                "SELECT booked_count FROM shuttles WHERE slot_time = '08:00 AM'"
             ).fetchone()[0]
             custom_slot_count = connection.execute(
                 "SELECT booked_count FROM shuttles WHERE slot_time = '09:00 AM'"
             ).fetchone()[0]
-        self.assertEqual(old_slot_count, 38)
+        self.assertEqual(old_slot_count, 36)
         self.assertEqual(custom_slot_count, 0)
 
     def test_no_show_updates_reliability_once_and_checkin_is_authoritative(self) -> None:
@@ -97,7 +97,7 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(first.json()["reliabilityScore"], 88)
         self.assertEqual(second.json()["reliabilityScore"], 88)
         live = self.client.get(
-            "/api/shuttle/live/07:40%20AM",
+            "/api/shuttle/live/08:00%20AM",
             params={"studentId": "S001", "direction": "toCampus"},
         )
         self.assertEqual(live.json()["boardingStatus"], "no_show")
@@ -181,14 +181,18 @@ class BackendApiTests(unittest.TestCase):
 
     def test_allocator_picks_latest_on_time_slot_for_1030_and_1000_classes(self) -> None:
         slot_1030 = allocate_slot("10:30 AM", "toCampus", 92, 0, day="Tue")
-        self.assertIn(slot_1030["assignedSlot"], ("09:20 AM", "09:40 AM"))
-        self.assertEqual(slot_1030["assignedSlot"], "09:40 AM")
+        self.assertEqual(slot_1030["assignedSlot"], "10:00 AM")
 
         slot_1000 = allocate_slot("10:00 AM", "toCampus", 92, 0, day="Mon")
         self.assertEqual(slot_1000["assignedSlot"], "09:20 AM")
 
         slot_0830 = allocate_slot("08:30 AM", "toCampus", 98, 0, day="Mon")
-        self.assertEqual(slot_0830["assignedSlot"], "07:40 AM")
+        self.assertEqual(slot_0830["assignedSlot"], "08:00 AM")
+
+        fallback_0830 = allocate_slot(
+            "08:30 AM", "toCampus", 98, 0, day="Mon", full_slots={"08:00 AM"}
+        )
+        self.assertEqual(fallback_0830["assignedSlot"], "07:40 AM")
 
 
 if __name__ == "__main__":

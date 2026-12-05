@@ -86,6 +86,7 @@ def _pick_prediction(
     ml_dir: str,
     rain: bool = False,
     nearest_only: bool = False,
+    full_slots: set[str] | None = None,
 ) -> dict[str, Any] | None:
     if not rows:
         return None
@@ -96,16 +97,27 @@ def _pick_prediction(
             key=lambda r: abs(_to_minutes(_parse_time_any(r["slot"])) - target_minutes),
         )
     if ml_dir == "to_campus":
-        commute_and_walk_minutes = 35
+        # 20 min base buffer: 7 min LRT-APU ride + 5 min boarding/NFC + 8 min campus walk/lift
+        base_commute_buffer = 20
         eligible = [
             r
             for r in sorted_rows
             if _to_minutes(_parse_time_any(r["slot"]))
+            + base_commute_buffer
             + round(float(r["delayMin_rain"] if rain else r["delayMin_dry"]))
-            + commute_and_walk_minutes
             <= target_minutes
         ]
-        return eligible[-1] if eligible else sorted_rows[0]
+        if not eligible:
+            return sorted_rows[0]
+        if full_slots:
+            open_eligible = [
+                r
+                for r in eligible
+                if _format_time(_parse_time_any(r["slot"])) not in full_slots
+            ]
+            if open_eligible:
+                return open_eligible[-1]
+        return eligible[-1]
     for r in sorted_rows:
         if _to_minutes(_parse_time_any(r["slot"])) >= target_minutes:
             return r
@@ -119,6 +131,7 @@ def allocate_slot(
     no_show_count: int,
     day: str = "Mon",
     rain: bool = False,
+    full_slots: set[str] | None = None,
 ) -> dict[str, str | bool]:
     """Allocate optimal shuttle slot using Random Forest predictions from predictions.json."""
     class_datetime = _parse_time_any(class_time)
@@ -130,7 +143,13 @@ def allocate_slot(
         for row in _load_predictions()
         if row.get("day") == norm_day and row.get("direction") == ml_dir
     ]
-    pred = _pick_prediction(rows, _to_minutes(class_datetime), ml_dir, rain=rain)
+    pred = _pick_prediction(
+        rows,
+        _to_minutes(class_datetime),
+        ml_dir,
+        rain=rain,
+        full_slots=full_slots,
+    )
 
     if pred is not None:
         assigned = _parse_time_any(pred["slot"])

@@ -573,12 +573,26 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             ) if schedule is not None else None
             if not class_time:
                 raise HTTPException(status_code=409, detail="No class schedule is available.")
+            full_slots = {
+                row["slot_time"]
+                for row in connection.execute(
+                    """
+                    SELECT slot_time
+                    FROM shuttles
+                    WHERE service_date = ? AND direction = ?
+                    GROUP BY slot_time
+                    HAVING COALESCE(SUM(booked_count), 0) >= COALESCE(SUM(capacity), 0)
+                    """,
+                    (service_date.isoformat(), payload.direction),
+                ).fetchall()
+            }
             allocation = allocate_slot(
                 class_time,
                 payload.direction,
                 user["reliability_score"],
                 user["no_show_count"],
                 day=_day_name(service_date),
+                full_slots=full_slots,
             )
             reservation = _reserve(
                 connection,
