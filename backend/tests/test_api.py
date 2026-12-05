@@ -289,6 +289,57 @@ class BackendApiTests(unittest.TestCase):
         ]
         self.assertNotIn(created_split["id"], remaining_ids)
 
+    def test_carpool_ready_keeps_accepting_riders_until_depart_locks_fare_and_tracks_paid(self) -> None:
+        splits = self.client.get("/api/carpool/splits").json()
+        split_id = splits[0]["id"]  # S003 host, minPax=2
+
+        # S001 joins -> 2/4 Ready to Go (RM 5.00/pax), still open for 3rd rider
+        r2 = self.client.post(
+            f"/api/carpool/splits/{split_id}/join", json={"userId": "S001"}
+        ).json()["split"]
+        self.assertEqual(r2["status"], "ready")
+        self.assertEqual(r2["currentPerPax"], 5.0)
+
+        # S002 joins -> 3/4 still Ready to Go, fare drops to RM 3.33/pax
+        r3 = self.client.post(
+            f"/api/carpool/splits/{split_id}/join", json={"userId": "S002"}
+        ).json()["split"]
+        self.assertEqual(r3["currentPax"], 3)
+        self.assertEqual(r3["currentPerPax"], 3.33)
+
+        # Non-host cannot depart (403)
+        forbidden = self.client.post(
+            f"/api/carpool/splits/{split_id}/depart", json={"userId": "S001"}
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        # Host (S003) marks departed -> locks fare at 3 pax, blocks 4th rider (409)
+        departed = self.client.post(
+            f"/api/carpool/splits/{split_id}/depart", json={"userId": "S003"}
+        )
+        self.assertEqual(departed.status_code, 200)
+        self.assertEqual(departed.json()["split"]["status"], "departed")
+        self.assertEqual(departed.json()["split"]["paidCount"], 0)
+        self.assertEqual(departed.json()["split"]["coRiderCount"], 2)
+
+        late_join = self.client.post(
+            f"/api/carpool/splits/{split_id}/join", json={"userId": "S007"}
+        )
+        self.assertEqual(late_join.status_code, 409)
+
+        # Rider S001 marks self paid via DuitNow/TnG; Host S003 marks S002 paid
+        paid1 = self.client.post(
+            f"/api/carpool/splits/{split_id}/toggle-paid",
+            json={"userId": "S001", "targetUserId": "S001"},
+        ).json()["split"]
+        self.assertEqual(paid1["paidCount"], 1)
+
+        paid2 = self.client.post(
+            f"/api/carpool/splits/{split_id}/toggle-paid",
+            json={"userId": "S003", "targetUserId": "S002"},
+        ).json()["split"]
+        self.assertEqual(paid2["paidCount"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

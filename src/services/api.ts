@@ -70,6 +70,13 @@ export interface UserRsvpBundle {
   returnHome: DirectionRsvpState;
 }
 
+export interface CarpoolMember {
+  id: string;
+  name: string;
+  isHost: boolean;
+  paid: boolean;
+}
+
 export interface CarpoolSplit {
   id: number;
   hostId: string;
@@ -83,10 +90,14 @@ export interface CarpoolSplit {
   maxPax: number;
   currentPax: number;
   memberIds: string[];
+  members: CarpoolMember[];
+  paidCount: number;
+  coRiderCount: number;
+  departed: boolean;
   currentPerPax: number;
   nextJoinPerPax: number;
   fullPerPax: number;
-  status: 'ready' | 'waiting';
+  status: 'ready' | 'waiting' | 'departed';
   leavingInMins: number;
   estimatedTimeSavedMins: number;
 }
@@ -134,6 +145,29 @@ export async function leaveCarpoolSplit(
   }>(
     `/api/carpool/splits/${splitId}/leave`,
     jsonRequest({ userId, rain })
+  );
+}
+
+export async function departCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit }> {
+  return apiRequest<{ split: CarpoolSplit }>(
+    `/api/carpool/splits/${splitId}/depart`,
+    jsonRequest({ userId, rain })
+  );
+}
+
+export async function toggleCarpoolPaid(
+  splitId: number,
+  userId: string,
+  targetUserId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit }> {
+  return apiRequest<{ split: CarpoolSplit }>(
+    `/api/carpool/splits/${splitId}/toggle-paid`,
+    jsonRequest({ userId, targetUserId, rain })
   );
 }
 
