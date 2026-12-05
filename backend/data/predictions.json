@@ -1,0 +1,1202 @@
+[
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "07:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.116,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.171,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "07:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.116,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.171,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "07:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.116,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.171,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "08:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.177,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "08:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.177,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "08:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.177,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "09:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.114,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "09:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.114,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "09:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.114,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "10:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.151,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.195,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "10:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.151,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.195,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "to_campus",
+  "slot": "10:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.151,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.195,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "15:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.183,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "15:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.183,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "15:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.183,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "16:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.178,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.2,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "16:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.178,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.2,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "16:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.178,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.2,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "17:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.145,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.159,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "17:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.145,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.159,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "17:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.145,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.159,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "18:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.121,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "18:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.121,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Mon",
+  "direction": "return_home",
+  "slot": "18:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.121,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "07:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.175,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "07:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.175,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "07:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.175,
+  "delayMin_rain": 8.2
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "08:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "08:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "08:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "09:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.181,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "09:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.181,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "09:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.181,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "10:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.153,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "10:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.153,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "to_campus",
+  "slot": "10:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.153,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.204,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "15:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.188,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "15:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.188,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "15:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.188,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "16:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.179,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.215,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "16:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.179,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.215,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "16:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.179,
+  "delayMin_dry": 2.7,
+  "noShowRate_rain": 0.215,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "17:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.149,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.166,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "17:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.149,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.166,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "17:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.149,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.166,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "18:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.124,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "18:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.124,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Tue",
+  "direction": "return_home",
+  "slot": "18:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.124,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "07:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.122,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.185,
+  "delayMin_rain": 8.1
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "07:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.122,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.185,
+  "delayMin_rain": 8.1
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "07:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.122,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.185,
+  "delayMin_rain": 8.1
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "08:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.19,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "08:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.19,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "08:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.19,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "09:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.115,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.189,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "09:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.115,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.189,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "09:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.115,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.189,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "10:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 2.3,
+  "noShowRate_rain": 0.203,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "10:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 2.3,
+  "noShowRate_rain": 0.203,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "to_campus",
+  "slot": "10:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.121,
+  "delayMin_dry": 2.3,
+  "noShowRate_rain": 0.203,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "15:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.162,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "15:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.162,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "15:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.162,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "16:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.152,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "16:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.152,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "16:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.152,
+  "delayMin_dry": 2.6,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "17:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.154,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "17:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.154,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "17:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.154,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "18:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.128,
+  "delayMin_dry": 5.3,
+  "noShowRate_rain": 0.129,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "18:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.128,
+  "delayMin_dry": 5.3,
+  "noShowRate_rain": 0.129,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Wed",
+  "direction": "return_home",
+  "slot": "18:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.128,
+  "delayMin_dry": 5.3,
+  "noShowRate_rain": 0.129,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "07:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.118,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.167,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "07:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.118,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.167,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "07:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.118,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.167,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "08:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.112,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.17,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "08:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.112,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.17,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "08:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.112,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.17,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "09:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.107,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.163,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "09:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.107,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.163,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "09:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.107,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.163,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "10:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.078,
+  "delayMin_dry": 2.2,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "10:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.078,
+  "delayMin_dry": 2.2,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "to_campus",
+  "slot": "10:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.078,
+  "delayMin_dry": 2.2,
+  "noShowRate_rain": 0.18,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "15:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.135,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "15:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.135,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "15:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.135,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.217,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "16:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.218,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "16:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.218,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "16:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 2.5,
+  "noShowRate_rain": 0.218,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "17:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.148,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.155,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "17:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.148,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.155,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "17:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.148,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.155,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "18:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.116,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "18:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.116,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Thu",
+  "direction": "return_home",
+  "slot": "18:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.123,
+  "delayMin_dry": 5.2,
+  "noShowRate_rain": 0.116,
+  "delayMin_rain": 7.7
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "07:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "07:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "07:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.125,
+  "delayMin_dry": 4.9,
+  "noShowRate_rain": 0.176,
+  "delayMin_rain": 8.0
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "08:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.179,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "08:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.179,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "08:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.12,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.179,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "09:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.11,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.173,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "09:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.11,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.173,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "09:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.11,
+  "delayMin_dry": 5.0,
+  "noShowRate_rain": 0.173,
+  "delayMin_rain": 7.9
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "10:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.087,
+  "delayMin_dry": 2.1,
+  "noShowRate_rain": 0.197,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "10:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.087,
+  "delayMin_dry": 2.1,
+  "noShowRate_rain": 0.197,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Fri",
+  "direction": "to_campus",
+  "slot": "10:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.087,
+  "delayMin_dry": 2.1,
+  "noShowRate_rain": 0.197,
+  "delayMin_rain": 5.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "15:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.14,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "15:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.14,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "15:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.14,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.231,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "16:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.133,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "16:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.133,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "16:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.133,
+  "delayMin_dry": 2.4,
+  "noShowRate_rain": 0.232,
+  "delayMin_rain": 5.7
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "17:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.143,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.162,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "17:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.143,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.162,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "17:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.143,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.162,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "18:00",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.12,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "18:20",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.12,
+  "delayMin_rain": 7.8
+ },
+ {
+  "day": "Fri",
+  "direction": "return_home",
+  "slot": "18:40",
+  "capacity": 40,
+  "noShowRate_dry": 0.117,
+  "delayMin_dry": 5.1,
+  "noShowRate_rain": 0.12,
+  "delayMin_rain": 7.8
+ }
+]

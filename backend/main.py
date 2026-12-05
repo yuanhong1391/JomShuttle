@@ -1,0 +1,1059 @@
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+import os
+from pathlib import Path
+import sqlite3
+from typing import Generator, Literal
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from .allocator import allocate_custom_slot, allocate_slot, get_direction_slots
+
+
+Direction = Literal["toCampus", "returnHome"]
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri")
+TIME_FORMAT = "%I:%M %p"
+DATABASE_PATH = Path(
+    os.environ.get("JOMSHUTTLE_DATABASE", Path(__file__).with_name("jomshuttle.sqlite3"))
+)
+
+SEED_USERS = (
+    ("S001", "Aiman Hakim", "student", 98, "synced", 0),
+    ("S002", "Mei Ling Tan", "student", 92, "synced", 0),
+    ("S003", "Nurul Izzah Azman", "student", 99, "synced", 0),
+    ("S004", "Kavitha Subramaniam", "student", 95, "synced", 0),
+    ("S005", "Jason Lim Wei Jie", "student", 82, "synced", 1),
+    ("S006", "Muhammad Danial Haikal", "student", 64, "synced", 3),
+    ("S007", "Priya Nair", "student", 100, "pending", 0),
+    ("ADMIN01", "University Transport Admin", "admin", 100, "synced", 0),
+)
+SEED_SCHEDULES = {
+    "S001": {
+        "Mon": ("08:30 AM", "04:30 PM"),
+        "Tue": ("08:30 AM", "05:00 PM"),
+        "Wed": ("09:00 AM", "03:30 PM"),
+        "Thu": ("08:30 AM", "04:30 PM"),
+        "Fri": ("08:30 AM", "01:00 PM"),
+    },
+    "S002": {
+        "Mon": ("10:00 AM", "03:00 PM"),
+        "Tue": ("10:30 AM", "04:00 PM"),
+        "Wed": ("10:00 AM", "02:30 PM"),
+        "Thu": ("11:00 AM", "04:30 PM"),
+        "Fri": ("10:00 AM", "01:30 PM"),
+    },
+    "S003": {
+        "Mon": ("08:30 AM", "04:30 PM"),
+        "Tue": ("09:00 AM", "04:00 PM"),
+        "Wed": ("08:30 AM", "03:30 PM"),
+        "Thu": ("09:00 AM", "05:00 PM"),
+        "Fri": ("08:30 AM", "12:30 PM"),
+    },
+    "S004": {
+        "Mon": ("09:00 AM", "05:00 PM"),
+        "Tue": ("09:30 AM", "04:30 PM"),
+        "Wed": ("09:00 AM", "04:00 PM"),
+        "Thu": ("10:00 AM", "05:00 PM"),
+        "Fri": ("09:00 AM", "01:00 PM"),
+    },
+    "S005": {
+        "Mon": ("10:00 AM", "04:00 PM"),
+        "Tue": ("10:30 AM", "04:30 PM"),
+        "Wed": ("10:00 AM", "03:00 PM"),
+        "Thu": ("10:30 AM", "04:00 PM"),
+        "Fri": ("10:00 AM", "01:30 PM"),
+    },
+    "S006": {
+        "Mon": ("08:30 AM", "03:30 PM"),
+        "Tue": ("08:30 AM", "04:00 PM"),
+        "Wed": ("09:00 AM", "03:00 PM"),
+        "Thu": ("08:30 AM", "04:30 PM"),
+        "Fri": ("08:30 AM", "01:00 PM"),
+    },
+}
+
+
+class LoginInput(BaseModel):
+    id: str
+    password: str = ""
+
+
+class RsvpInput(BaseModel):
+    userId: str
+    direction: Direction
+
+
+class CustomPassInput(RsvpInput):
+    newTime: str
+
+
+class RegisterStudentInput(BaseModel):
+    id: str
+    name: str
+
+
+class CheckInInput(RsvpInput):
+    pass
+
+
+class CustomRideInput(BaseModel):
+    userId: str
+    direction: Literal["to_campus", "return_home"]
+    requestedTime: str
+
+
+@contextmanager
+def database(path: Path) -> Generator[sqlite3.Connection, None, None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=15)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def _next_service_date(today: date | None = None) -> date:
+    service_date = (today or date.today()) + timedelta(days=1)
+    while service_date.weekday() > 4:
+        service_date += timedelta(days=1)
+    return service_date
+
+
+def _day_name(service_date: date) -> str:
+    return WEEKDAYS[service_date.weekday()]
+
+
+def _format_time(value: datetime) -> str:
+    return value.strftime(TIME_FORMAT)
+
+
+def _parse_time(value: str) -> datetime:
+    for time_format in (TIME_FORMAT, "%H:%M"):
+        try:
+            return datetime.strptime(value.strip().upper(), time_format)
+        except ValueError:
+            continue
+    raise HTTPException(status_code=422, detail="Time must use HH:MM or HH:MM AM/PM.")
+
+
+def _schema(connection: sqlite3.Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('student', 'admin')),
+            reliability_score INTEGER NOT NULL DEFAULT 100,
+            portal_status TEXT NOT NULL DEFAULT 'pending',
+            no_show_count INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS schedules (
+            student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            day_of_week TEXT NOT NULL CHECK (day_of_week IN ('Mon', 'Tue', 'Wed', 'Thu', 'Fri')),
+            earliest_class TEXT,
+            latest_class TEXT,
+            PRIMARY KEY (student_id, day_of_week)
+        );
+        CREATE TABLE IF NOT EXISTS shuttles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            direction TEXT NOT NULL CHECK (direction IN ('toCampus', 'returnHome')),
+            slot_time TEXT NOT NULL,
+            service_date TEXT NOT NULL,
+            capacity INTEGER NOT NULL DEFAULT 40,
+            booked_count INTEGER NOT NULL DEFAULT 0,
+            boarded_count INTEGER NOT NULL DEFAULT 0,
+            standby_released_count INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Scheduled'
+        );
+        CREATE TABLE IF NOT EXISTS reservations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id TEXT NOT NULL REFERENCES users(id),
+            direction TEXT NOT NULL CHECK (direction IN ('toCampus', 'returnHome')),
+            service_date TEXT NOT NULL,
+            booking_type TEXT NOT NULL CHECK (booking_type IN ('synced', 'custom')),
+            assigned_slot TEXT NOT NULL,
+            predicted_boarding_time TEXT NOT NULL,
+            seat_status TEXT NOT NULL CHECK (seat_status IN ('priority', 'standard', 'full_standby')),
+            boarding_status TEXT NOT NULL CHECK (
+                boarding_status IN ('reserved', 'boarded', 'no_show', 'released', 'skipped')
+            ),
+            ai_reason TEXT NOT NULL,
+            shuttle_id INTEGER REFERENCES shuttles(id),
+            UNIQUE (student_id, direction, service_date)
+        );
+        """
+    )
+
+
+def _seed(connection: sqlite3.Connection) -> None:
+    connection.executemany(
+        """
+        INSERT OR IGNORE INTO users
+            (id, name, role, reliability_score, portal_status, no_show_count)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        SEED_USERS,
+    )
+
+    for student_id, schedule in SEED_SCHEDULES.items():
+        for day_name, (earliest, latest) in schedule.items():
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO schedules
+                    (student_id, day_of_week, earliest_class, latest_class)
+                VALUES (?, ?, ?, ?)
+                """,
+                (student_id, day_name, earliest, latest),
+            )
+
+    service_date = _next_service_date().isoformat()
+    seed_fleet = (
+        ("Shuttle #01", "toCampus", "07:20 AM", 40, 40, 40, "Full"),
+        ("Shuttle #02", "toCampus", "07:40 AM", 40, 38, 38, "Boarding"),
+        ("Shuttle #03", "toCampus", "08:00 AM", 40, 36, 0, "Scheduled"),
+        ("Shuttle #05", "returnHome", "04:40 PM", 40, 0, 0, "Scheduled"),
+    )
+    for name, direction, slot, capacity, booked, boarded, status in seed_fleet:
+        exists = connection.execute(
+            """
+            SELECT 1 FROM shuttles
+            WHERE service_date = ? AND name = ? AND direction = ?
+            """,
+            (service_date, name, direction),
+        ).fetchone()
+        if exists is None:
+            connection.execute(
+                """
+                INSERT INTO shuttles
+                    (name, direction, slot_time, service_date, capacity,
+                     booked_count, boarded_count, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (name, direction, slot, service_date, capacity, booked, boarded, status),
+            )
+
+
+def _user_payload(row: sqlite3.Row) -> dict[str, object]:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "role": row["role"],
+        "reliabilityScore": row["reliability_score"],
+        "portalStatus": row["portal_status"],
+    }
+
+
+def _get_user(connection: sqlite3.Connection, student_id: str) -> sqlite3.Row:
+    row = connection.execute(
+        "SELECT * FROM users WHERE id = ?", (student_id.strip().upper(),)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Student ID not found.")
+    return row
+
+
+def _schedule_for(
+    connection: sqlite3.Connection, student_id: str, service_date: date
+) -> sqlite3.Row | None:
+    return connection.execute(
+        """
+        SELECT earliest_class, latest_class
+        FROM schedules
+        WHERE student_id = ? AND day_of_week = ?
+        """,
+        (student_id, _day_name(service_date)),
+    ).fetchone()
+
+
+def _default_state(
+    connection: sqlite3.Connection,
+    user: sqlite3.Row,
+    direction: Direction,
+    service_date: date,
+) -> dict[str, object]:
+    schedule = _schedule_for(connection, user["id"], service_date)
+    fallback_class_time = "08:30 AM" if direction == "toCampus" else "04:30 PM"
+    if schedule is None:
+        class_time = fallback_class_time
+    else:
+        class_time = schedule["earliest_class"] if direction == "toCampus" else schedule["latest_class"]
+        class_time = class_time or fallback_class_time
+
+    allocation = allocate_slot(
+        class_time,
+        direction,
+        user["reliability_score"],
+        user["no_show_count"],
+        day=_day_name(service_date),
+    )
+    return {
+        "status": "unconfirmed",
+        "bookingType": "synced",
+        "assignedSlot": allocation["assignedSlot"],
+        "predictedBoardingTime": allocation["predictedBoardingTime"],
+        "seatStatus": "priority" if allocation["priorityEligible"] else "standard",
+        "aiReason": allocation["aiReason"],
+        "boardingStatus": "reserved",
+    }
+
+
+def _reservation_state(row: sqlite3.Row) -> dict[str, object]:
+    status = (
+        row["boarding_status"]
+        if row["boarding_status"] in ("skipped", "released")
+        else "confirmed"
+    )
+    return {
+        "status": status,
+        "bookingType": row["booking_type"],
+        "assignedSlot": row["assigned_slot"],
+        "predictedBoardingTime": row["predicted_boarding_time"],
+        "seatStatus": row["seat_status"],
+        "aiReason": row["ai_reason"],
+        "boardingStatus": row["boarding_status"]
+        if row["boarding_status"] in ("reserved", "boarded", "no_show")
+        else "reserved",
+    }
+
+
+def _rsvp_bundle(
+    connection: sqlite3.Connection, student_id: str, service_date: date
+) -> dict[str, dict[str, object]]:
+    user = _get_user(connection, student_id)
+    result: dict[str, dict[str, object]] = {}
+    for direction in ("toCampus", "returnHome"):
+        row = connection.execute(
+            """
+            SELECT * FROM reservations
+            WHERE student_id = ? AND direction = ? AND service_date = ?
+            """,
+            (user["id"], direction, service_date.isoformat()),
+        ).fetchone()
+        result[direction] = (
+            _reservation_state(row)
+            if row is not None
+            else _default_state(connection, user, direction, service_date)
+        )
+    return result
+
+
+def _ensure_shuttle(
+    connection: sqlite3.Connection,
+    direction: Direction,
+    slot_time: str,
+    service_date: date,
+) -> sqlite3.Row:
+    rows = connection.execute(
+        """
+        SELECT * FROM shuttles
+        WHERE direction = ? AND slot_time = ? AND service_date = ?
+        ORDER BY id
+        """,
+        (direction, slot_time, service_date.isoformat()),
+    ).fetchall()
+    for row in rows:
+        if row["booked_count"] < row["capacity"]:
+            return row
+    if rows:
+        return rows[0]
+
+    existing_names = {
+        row["name"]
+        for row in connection.execute(
+            "SELECT name FROM shuttles WHERE service_date = ?",
+            (service_date.isoformat(),),
+        ).fetchall()
+    }
+    shuttle_number = connection.execute(
+        "SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM shuttles"
+    ).fetchone()["next_id"]
+    while f"Shuttle #{shuttle_number:02d}" in existing_names:
+        shuttle_number += 1
+    cursor = connection.execute(
+        """
+        INSERT INTO shuttles (name, direction, slot_time, service_date)
+        VALUES (?, ?, ?, ?)
+        """,
+        (f"Shuttle #{shuttle_number:02d}", direction, slot_time, service_date.isoformat()),
+    )
+    return connection.execute(
+        "SELECT * FROM shuttles WHERE id = ?", (cursor.lastrowid,)
+    ).fetchone()
+
+
+def _release_count(connection: sqlite3.Connection, reservation: sqlite3.Row) -> None:
+    if (
+        reservation["boarding_status"] == "reserved"
+        and reservation["seat_status"] != "full_standby"
+        and reservation["shuttle_id"] is not None
+    ):
+        connection.execute(
+            """
+            UPDATE shuttles SET booked_count = MAX(0, booked_count - 1),
+                standby_released_count = standby_released_count + 1
+            WHERE id = ?
+            """,
+            (reservation["shuttle_id"],),
+        )
+
+
+def _reserve(
+    connection: sqlite3.Connection,
+    user: sqlite3.Row,
+    direction: Direction,
+    service_date: date,
+    slot_time: str,
+    booking_type: Literal["synced", "custom"],
+    predicted_time: str,
+    ai_reason: str,
+) -> sqlite3.Row:
+    existing = connection.execute(
+        """
+        SELECT * FROM reservations
+        WHERE student_id = ? AND direction = ? AND service_date = ?
+        """,
+        (user["id"], direction, service_date.isoformat()),
+    ).fetchone()
+
+    if existing is not None:
+        if existing["boarding_status"] == "boarded":
+            raise HTTPException(status_code=409, detail="A boarded pass cannot be replaced.")
+        if booking_type == "synced" and existing["boarding_status"] == "reserved":
+            return existing
+        _release_count(connection, existing)
+
+    shuttle = _ensure_shuttle(connection, direction, slot_time, service_date)
+    slot_counts = connection.execute(
+        """
+        SELECT COALESCE(SUM(booked_count), 0) AS booked,
+               COALESCE(SUM(capacity), 0) AS capacity
+        FROM shuttles
+        WHERE direction = ? AND slot_time = ? AND service_date = ?
+        """,
+        (direction, slot_time, service_date.isoformat()),
+    ).fetchone()
+    has_seat = slot_counts["booked"] < slot_counts["capacity"]
+    seat_status = (
+        "full_standby"
+        if not has_seat
+        else "priority" if booking_type == "synced" and user["no_show_count"] < 3
+        else "standard"
+    )
+
+    shuttle_id = shuttle["id"]
+    if has_seat:
+        available_shuttle = connection.execute(
+            """
+            SELECT id FROM shuttles
+            WHERE direction = ? AND slot_time = ? AND service_date = ?
+              AND booked_count < capacity
+            ORDER BY id LIMIT 1
+            """,
+            (direction, slot_time, service_date.isoformat()),
+        ).fetchone()
+        shuttle_id = available_shuttle["id"]
+        connection.execute(
+            "UPDATE shuttles SET booked_count = booked_count + 1 WHERE id = ?",
+            (shuttle_id,),
+        )
+
+    if existing is None:
+        cursor = connection.execute(
+            """
+            INSERT INTO reservations
+                (student_id, direction, service_date, booking_type, assigned_slot,
+                 predicted_boarding_time, seat_status, boarding_status, ai_reason, shuttle_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'reserved', ?, ?)
+            """,
+            (
+                user["id"],
+                direction,
+                service_date.isoformat(),
+                booking_type,
+                slot_time,
+                predicted_time,
+                seat_status,
+                ai_reason,
+                shuttle_id,
+            ),
+        )
+        reservation_id = cursor.lastrowid
+    else:
+        reservation_id = existing["id"]
+        connection.execute(
+            """
+            UPDATE reservations
+            SET booking_type = ?, assigned_slot = ?, predicted_boarding_time = ?,
+                seat_status = ?, boarding_status = 'reserved', ai_reason = ?, shuttle_id = ?
+            WHERE id = ?
+            """,
+            (
+                booking_type,
+                slot_time,
+                predicted_time,
+                seat_status,
+                ai_reason,
+                shuttle_id,
+                reservation_id,
+            ),
+        )
+    return connection.execute(
+        "SELECT * FROM reservations WHERE id = ?", (reservation_id,)
+    ).fetchone()
+
+
+def _fleet_list(connection: sqlite3.Connection, service_date: date) -> list[dict[str, object]]:
+    rows = connection.execute(
+        """
+        SELECT * FROM shuttles
+        WHERE service_date = ?
+        ORDER BY slot_time, direction, id
+        """,
+        (service_date.isoformat(),),
+    ).fetchall()
+    fleet: list[dict[str, object]] = []
+    for row in rows:
+        if row["booked_count"] >= row["capacity"]:
+            status = "Full"
+        elif row["boarded_count"] > 0:
+            status = "Boarding"
+        else:
+            status = "Scheduled"
+        fleet.append(
+            {
+                "name": row["name"],
+                "slot": row["slot_time"],
+                "direction": row["direction"],
+                "occupied": row["booked_count"],
+                "capacity": row["capacity"],
+                "status": status,
+            }
+        )
+    return fleet
+
+
+def create_app(database_path: Path | str | None = None) -> FastAPI:
+    app = FastAPI(title="JomShuttle API", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.state.database_path = Path(database_path) if database_path else DATABASE_PATH
+    with database(app.state.database_path) as connection:
+        _schema(connection)
+        _seed(connection)
+
+    @app.post("/api/auth/login")
+    def login(payload: LoginInput, request: Request) -> dict[str, object]:
+        with database(request.app.state.database_path) as connection:
+            user = _get_user(connection, payload.id)
+            return _user_payload(user)
+
+    @app.get("/api/schedule/{student_id}")
+    def get_schedule(student_id: str, request: Request) -> dict[str, object]:
+        with database(request.app.state.database_path) as connection:
+            user = _get_user(connection, student_id)
+            result: dict[str, object] = {}
+            for day_name in WEEKDAYS:
+                row = connection.execute(
+                    """
+                    SELECT earliest_class, latest_class FROM schedules
+                    WHERE student_id = ? AND day_of_week = ?
+                    """,
+                    (user["id"], day_name),
+                ).fetchone()
+                result[day_name] = (
+                    {"earliest": row["earliest_class"], "latest": row["latest_class"]}
+                    if row is not None
+                    else {"earliest": None, "latest": None}
+                )
+            return result
+
+    @app.get("/api/pass/{student_id}")
+    def get_passes(student_id: str, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            _get_user(connection, student_id)
+            return _rsvp_bundle(connection, student_id, service_date)
+
+    @app.post("/api/rsvp/confirm")
+    def confirm_rsvp(payload: RsvpInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            if user["role"] != "student":
+                raise HTTPException(status_code=403, detail="Only students can reserve seats.")
+            if user["portal_status"] != "synced":
+                raise HTTPException(status_code=409, detail="Timetable sync is pending.")
+            schedule = _schedule_for(connection, user["id"], service_date)
+            class_time = (
+                schedule["earliest_class"]
+                if payload.direction == "toCampus"
+                else schedule["latest_class"]
+            ) if schedule is not None else None
+            if not class_time:
+                raise HTTPException(status_code=409, detail="No class schedule is available.")
+            full_slots = {
+                row["slot_time"]
+                for row in connection.execute(
+                    """
+                    SELECT slot_time
+                    FROM shuttles
+                    WHERE service_date = ? AND direction = ?
+                    GROUP BY slot_time
+                    HAVING COALESCE(SUM(booked_count), 0) >= COALESCE(SUM(capacity), 0)
+                    """,
+                    (service_date.isoformat(), payload.direction),
+                ).fetchall()
+            }
+            allocation = allocate_slot(
+                class_time,
+                payload.direction,
+                user["reliability_score"],
+                user["no_show_count"],
+                day=_day_name(service_date),
+                full_slots=full_slots,
+            )
+            reservation = _reserve(
+                connection,
+                user,
+                payload.direction,
+                service_date,
+                str(allocation["assignedSlot"]),
+                "synced",
+                str(allocation["predictedBoardingTime"]),
+                str(allocation["aiReason"]),
+            )
+            return _reservation_state(reservation)
+
+    @app.post("/api/rsvp/skip")
+    def skip_rsvp(payload: RsvpInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            existing = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], payload.direction, service_date.isoformat()),
+            ).fetchone()
+            if existing is not None:
+                if existing["boarding_status"] == "boarded":
+                    raise HTTPException(status_code=409, detail="A boarded seat cannot be skipped.")
+                _release_count(connection, existing)
+                connection.execute(
+                    "UPDATE reservations SET boarding_status = 'skipped' WHERE id = ?",
+                    (existing["id"],),
+                )
+                reservation = connection.execute(
+                    "SELECT * FROM reservations WHERE id = ?", (existing["id"],)
+                ).fetchone()
+            else:
+                default = _default_state(connection, user, payload.direction, service_date)
+                cursor = connection.execute(
+                    """
+                    INSERT INTO reservations
+                        (student_id, direction, service_date, booking_type, assigned_slot,
+                         predicted_boarding_time, seat_status, boarding_status, ai_reason)
+                    VALUES (?, ?, ?, 'synced', ?, ?, ?, 'skipped', ?)
+                    """,
+                    (
+                        user["id"],
+                        payload.direction,
+                        service_date.isoformat(),
+                        default["assignedSlot"],
+                        default["predictedBoardingTime"],
+                        default["seatStatus"],
+                        default["aiReason"],
+                    ),
+                )
+                reservation = connection.execute(
+                    "SELECT * FROM reservations WHERE id = ?", (cursor.lastrowid,)
+                ).fetchone()
+            return _reservation_state(reservation)
+
+    @app.post("/api/pass/release")
+    def release_pass(payload: RsvpInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            reservation = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], payload.direction, service_date.isoformat()),
+            ).fetchone()
+            if reservation is None or reservation["boarding_status"] in ("released", "skipped"):
+                raise HTTPException(status_code=404, detail="No active reservation to release.")
+            if reservation["boarding_status"] == "boarded":
+                raise HTTPException(status_code=409, detail="A boarded seat cannot be released.")
+            _release_count(connection, reservation)
+            connection.execute(
+                "UPDATE reservations SET boarding_status = 'released' WHERE id = ?",
+                (reservation["id"],),
+            )
+            return {
+                "status": "released",
+                "reliabilityScore": user["reliability_score"],
+            }
+
+    @app.post("/api/pass/custom")
+    def custom_pass(payload: CustomPassInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        slot = _format_time(_parse_time(payload.newTime))
+        ai_custom = allocate_custom_slot(
+            slot, payload.direction, day=_day_name(service_date)
+        )
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            if user["role"] != "student":
+                raise HTTPException(status_code=403, detail="Only students can reserve seats.")
+            reservation = _reserve(
+                connection,
+                user,
+                payload.direction,
+                service_date,
+                ai_custom["assignedSlot"],
+                "custom",
+                ai_custom["predictedBoardingTime"],
+                ai_custom["aiReason"],
+            )
+            return _reservation_state(reservation)
+
+    @app.get("/api/shuttle/slots")
+    def get_shuttle_slots(
+        request: Request,
+        direction: Direction = "toCampus",
+    ) -> list[dict[str, object]]:
+        service_date = _next_service_date()
+        default_slots = get_direction_slots(direction, day=_day_name(service_date))
+        with database(request.app.state.database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT slot_time,
+                       COALESCE(SUM(booked_count), 0) AS booked,
+                       COALESCE(SUM(capacity), 0) AS capacity
+                FROM shuttles
+                WHERE service_date = ? AND direction = ?
+                GROUP BY slot_time
+                """,
+                (service_date.isoformat(), direction),
+            ).fetchall()
+            counts_by_slot = {
+                row["slot_time"]: (int(row["booked"]), int(row["capacity"]))
+                for row in rows
+            }
+            ordered_slots = list(default_slots)
+            for slot_time in counts_by_slot:
+                if slot_time not in ordered_slots:
+                    ordered_slots.append(slot_time)
+            ordered_slots.sort(key=lambda value: _parse_time(value))
+
+            result: list[dict[str, object]] = []
+            for slot_time in ordered_slots:
+                booked, capacity = counts_by_slot.get(slot_time, (0, 40))
+                seats_left = max(0, capacity - booked)
+                result.append(
+                    {
+                        "slotTime": slot_time,
+                        "booked": booked,
+                        "capacity": capacity,
+                        "seatsLeft": seats_left,
+                        "isFull": seats_left == 0,
+                    }
+                )
+            return result
+
+    @app.get("/api/shuttle/live/{slot}")
+    def get_live_shuttle(
+        slot: str,
+        request: Request,
+        studentId: str,
+        direction: Direction = "toCampus",
+    ) -> dict[str, object]:
+        service_date = _next_service_date()
+        slot_time = _format_time(_parse_time(slot))
+        with database(request.app.state.database_path) as connection:
+            user = _get_user(connection, studentId)
+            rows = connection.execute(
+                """
+                SELECT * FROM shuttles
+                WHERE service_date = ? AND direction = ? AND slot_time = ?
+                ORDER BY id
+                """,
+                (service_date.isoformat(), direction, slot_time),
+            ).fetchall()
+            if not rows:
+                rows = [_ensure_shuttle(connection, direction, slot_time, service_date)]
+            reservation = connection.execute(
+                """
+                SELECT boarding_status FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], direction, service_date.isoformat()),
+            ).fetchone()
+            return {
+                "shuttleName": rows[0]["name"],
+                "occupied": sum(row["boarded_count"] for row in rows),
+                "capacity": sum(row["capacity"] for row in rows),
+                "standbyReleased": sum(row["standby_released_count"] for row in rows),
+                "boardingStatus": reservation["boarding_status"]
+                if reservation is not None
+                and reservation["boarding_status"] in ("reserved", "boarded", "no_show")
+                else "reserved",
+            }
+
+    @app.post("/api/checkin/tap")
+    def check_in_tap(payload: CheckInInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            reservation = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], payload.direction, service_date.isoformat()),
+            ).fetchone()
+            if reservation is None or reservation["boarding_status"] in ("released", "skipped"):
+                raise HTTPException(status_code=409, detail="An active reservation is required.")
+            if reservation["seat_status"] == "full_standby":
+                raise HTTPException(status_code=409, detail="Standby passengers do not have a reserved seat.")
+            if reservation["boarding_status"] == "no_show":
+                raise HTTPException(status_code=409, detail="A no-show reservation cannot be boarded.")
+
+            if reservation["boarding_status"] != "boarded":
+                shuttle = connection.execute(
+                    "SELECT * FROM shuttles WHERE id = ?", (reservation["shuttle_id"],)
+                ).fetchone()
+                if shuttle["boarded_count"] >= shuttle["capacity"]:
+                    raise HTTPException(status_code=409, detail="The shuttle is at capacity.")
+                connection.execute(
+                    "UPDATE reservations SET boarding_status = 'boarded' WHERE id = ?",
+                    (reservation["id"],),
+                )
+                connection.execute(
+                    "UPDATE shuttles SET boarded_count = boarded_count + 1 WHERE id = ?",
+                    (shuttle["id"],),
+                )
+                connection.execute(
+                    "UPDATE users SET reliability_score = MIN(100, reliability_score + 1) WHERE id = ?",
+                    (user["id"],),
+                )
+            updated_user = _get_user(connection, user["id"])
+            shuttle = connection.execute(
+                "SELECT * FROM shuttles WHERE id = ?", (reservation["shuttle_id"],)
+            ).fetchone()
+            return {
+                "boardingStatus": "boarded",
+                "occupied": shuttle["boarded_count"],
+                "reliabilityScore": updated_user["reliability_score"],
+            }
+
+    @app.post("/api/checkin/noshow")
+    def check_in_no_show(payload: CheckInInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            reservation = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], payload.direction, service_date.isoformat()),
+            ).fetchone()
+            if reservation is None or reservation["boarding_status"] in ("released", "skipped"):
+                raise HTTPException(status_code=409, detail="An active reservation is required.")
+            if reservation["boarding_status"] != "no_show":
+                if reservation["seat_status"] != "full_standby":
+                    if reservation["boarding_status"] == "reserved":
+                        connection.execute(
+                            "UPDATE shuttles SET booked_count = MAX(0, booked_count - 1), "
+                            "standby_released_count = standby_released_count + 1 WHERE id = ?",
+                            (reservation["shuttle_id"],),
+                        )
+                    elif reservation["boarding_status"] == "boarded":
+                        connection.execute(
+                            "UPDATE shuttles SET booked_count = MAX(0, booked_count - 1), "
+                            "boarded_count = MAX(0, boarded_count - 1), "
+                            "standby_released_count = standby_released_count + 1 WHERE id = ?",
+                            (reservation["shuttle_id"],),
+                        )
+                connection.execute(
+                    "UPDATE reservations SET boarding_status = 'no_show' WHERE id = ?",
+                    (reservation["id"],),
+                )
+                connection.execute(
+                    "UPDATE users SET reliability_score = MAX(0, reliability_score - 10), "
+                    "no_show_count = no_show_count + 1 WHERE id = ?",
+                    (user["id"],),
+                )
+            updated_user = _get_user(connection, user["id"])
+            warning = (
+                "Priority was downgraded after 3 no-shows."
+                if updated_user["no_show_count"] >= 3
+                else f"{3 - updated_user['no_show_count']} more no-show(s) before priority is downgraded."
+            )
+            return {
+                "boardingStatus": "no_show",
+                "reliabilityScore": updated_user["reliability_score"],
+                "warningMsg": warning,
+            }
+
+    @app.get("/api/admin/dashboard")
+    def admin_dashboard(request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            fleet = _fleet_list(connection, service_date)
+            totals = connection.execute(
+                """
+                SELECT COALESCE(SUM(capacity), 0) AS capacity,
+                       COALESCE(SUM(booked_count), 0) AS bookings
+                FROM shuttles WHERE service_date = ?
+                """,
+                (service_date.isoformat(),),
+            ).fetchone()
+            dispatched = connection.execute(
+                """
+                SELECT 1 FROM shuttles
+                WHERE service_date = ? AND name = 'Shuttle #04 Extra'
+                """,
+                (service_date.isoformat(),),
+            ).fetchone() is not None
+            capacity = totals["capacity"]
+            bookings = totals["bookings"]
+            return {
+                "kpis": {
+                    "seatUtilizationRate": round(bookings * 100 / capacity, 1)
+                    if capacity
+                    else 0,
+                    "predictedNoShowRate": 11.8,
+                    "peakShortfall": 0 if dispatched else 28,
+                    "totalSeats": capacity,
+                    "bookings": bookings,
+                },
+                "aiRecommendation": (
+                    "Extra 08:00 AM shuttle dispatched; the predicted peak shortfall is covered."
+                    if dispatched
+                    else "Deploy 1 extra shuttle at 08:00 AM tomorrow to absorb 28 overflow commuters."
+                ),
+                "fleetList": fleet,
+                "dispatched": dispatched,
+            }
+
+    @app.post("/api/admin/dispatch")
+    def dispatch_extra_shuttle(request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            exists = connection.execute(
+                """
+                SELECT 1 FROM shuttles
+                WHERE service_date = ? AND name = 'Shuttle #04 Extra'
+                """,
+                (service_date.isoformat(),),
+            ).fetchone()
+            if exists is None:
+                connection.execute(
+                    """
+                    INSERT INTO shuttles
+                        (name, direction, slot_time, service_date, capacity, status)
+                    VALUES ('Shuttle #04 Extra', 'toCampus', '08:00 AM', ?, 40, 'Scheduled')
+                    """,
+                    (service_date.isoformat(),),
+                )
+            fleet = _fleet_list(connection, service_date)
+            return {"dispatched": True, "updatedFleetList": fleet}
+
+    @app.get("/api/admin/students")
+    def admin_students(request: Request) -> list[dict[str, object]]:
+        with database(request.app.state.database_path) as connection:
+            rows = connection.execute(
+                "SELECT * FROM users WHERE role = 'student' ORDER BY id"
+            ).fetchall()
+            return [_user_payload(row) for row in rows]
+
+    @app.post("/api/admin/students")
+    def register_student(
+        payload: RegisterStudentInput, request: Request
+    ) -> dict[str, object]:
+        student_id = payload.id.strip().upper()
+        name = " ".join(payload.name.split())
+        if not student_id or not name:
+            raise HTTPException(status_code=422, detail="Student ID and full name are required.")
+        with database(request.app.state.database_path) as connection:
+            try:
+                connection.execute(
+                    """
+                    INSERT INTO users (id, name, role, reliability_score, portal_status)
+                    VALUES (?, ?, 'student', 100, 'pending')
+                    """,
+                    (student_id, name),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise HTTPException(status_code=409, detail=f'ID "{student_id}" is already registered.') from exc
+            created = _get_user(connection, student_id)
+            all_students = connection.execute(
+                "SELECT * FROM users WHERE role = 'student' ORDER BY id"
+            ).fetchall()
+            return {
+                "newStudent": _user_payload(created),
+                "allStudents": [_user_payload(row) for row in all_students],
+            }
+
+    @app.post("/api/rides/custom")
+    def request_custom_ride(
+        payload: CustomRideInput, request: Request
+    ) -> dict[str, object]:
+        direction: Direction = "toCampus" if payload.direction == "to_campus" else "returnHome"
+        service_date = _next_service_date()
+        slot = _format_time(_parse_time(payload.requestedTime))
+        ai_custom = allocate_custom_slot(
+            slot, direction, day=_day_name(service_date)
+        )
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            reservation = _reserve(
+                connection,
+                user,
+                direction,
+                service_date,
+                ai_custom["assignedSlot"],
+                "custom",
+                ai_custom["predictedBoardingTime"],
+                ai_custom["aiReason"],
+            )
+            return {
+                "id": f"CR-{reservation['id']}",
+                "userId": user["id"],
+                "direction": payload.direction,
+                "requestedTime": slot,
+                "priority": "standard",
+                "createdAt": datetime.now(timezone.utc).isoformat(),
+            }
+
+    return app
+
+
+app = create_app()

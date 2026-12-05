@@ -20,7 +20,6 @@ interface PassPageProps {
     direction: RideDirection,
     newTime12h: string
   ) => Promise<void>;
-  onToggleDemoFull: (direction: RideDirection) => void;
   onToast: (message: string) => void;
 }
 
@@ -32,7 +31,6 @@ export function PassPage({
   onGoToRsvp,
   onReleaseSeat,
   onRescheduleSeat,
-  onToggleDemoFull,
   onToast,
 }: PassPageProps) {
   const [isQrOpen, setIsQrOpen] = useState(false);
@@ -43,7 +41,9 @@ export function PassPage({
   const isToCampus = direction === 'toCampus';
   const isConfirmed = passState.status === 'confirmed';
   const isPriority = passState.seatStatus === 'priority';
+  const isStandby = passState.seatStatus === 'full_standby';
   const isBoarded = passState.boardingStatus === 'boarded';
+  const isNoShow = passState.boardingStatus === 'no_show';
   const isCustomBooking = passState.bookingType === 'custom';
   const isPendingSync =
     user.portalSyncStatus === 'pending' || (user.schedule?.length ?? 0) === 0;
@@ -69,7 +69,7 @@ export function PassPage({
   }
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+    <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top Bar: Title + Direction Toggle */}
       <div className="space-y-3 shrink-0">
         <div className="flex items-center justify-between">
@@ -139,17 +139,24 @@ export function PassPage({
                 {isBoarded ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Boarded &check;
+                    Boarded ✓
                   </span>
-                ) : !isPriority ? (
+                ) : isNoShow ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200/80 text-[11px] font-semibold text-rose-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                    No-Show &times;
+                  </span>
+                ) : isStandby ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-[11px] font-semibold text-amber-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                     Full &middot; Standby
                   </span>
-                ) : isCustomBooking ? (
+                ) : isCustomBooking || !isPriority ? (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200/80 text-[11px] font-semibold text-sky-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                    {isPendingSync ? 'Standard Seat' : 'Custom · Standard'}
+                    {isCustomBooking && !isPendingSync
+                      ? 'Custom · Standard'
+                      : 'Standard Seat'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
@@ -158,15 +165,6 @@ export function PassPage({
                   </span>
                 )}
 
-                {!isBoarded && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleDemoFull(direction)}
-                    className="text-[10px] font-medium text-slate-400 hover:text-slate-700 underline underline-offset-2 transition cursor-pointer"
-                  >
-                    {isPriority ? 'Demo: Simulate Full' : 'Reset Priority'}
-                  </button>
-                )}
               </div>
 
               {/* Hero Time Display */}
@@ -235,7 +233,7 @@ export function PassPage({
 
           {/* Bottom Action Area */}
           <section className="pt-3 shrink-0">
-            {isPriority || isBoarded ? (
+            {!isStandby || isBoarded ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"

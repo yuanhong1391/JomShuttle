@@ -3,10 +3,10 @@ import { CheckCircle2, LogOut, ShieldCheck } from 'lucide-react';
 import {
   bookCustomOrReschedulePass,
   confirmRsvp,
+  fetchRsvpState,
   getRsvpState,
   releaseSeat,
   skipRsvp,
-  toggleSeatFullDemo,
   type RideDirection,
   type User,
   type UserRsvpBundle,
@@ -39,7 +39,21 @@ export function StudentLayout({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    setRsvpBundle(getRsvpState(user));
+    let active = true;
+    void fetchRsvpState(user.id)
+      .then((bundle) => {
+        if (active) setRsvpBundle(bundle);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setToastMessage(
+            error instanceof Error ? error.message : 'Unable to load shuttle passes.'
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, [user.id]);
 
   useEffect(() => {
@@ -83,11 +97,6 @@ export function StudentLayout({
     const updated = await bookCustomOrReschedulePass(user, direction, newTime12h);
     setRsvpBundle(updated);
     setActiveDirection(direction);
-  }
-
-  function handleToggleDemoFull(direction: RideDirection) {
-    const updated = toggleSeatFullDemo(user, direction);
-    setRsvpBundle(updated);
   }
 
   function handleCheckInSync(updatedUser: User, updatedRsvp: UserRsvpBundle) {
@@ -135,7 +144,7 @@ export function StudentLayout({
       </header>
 
       {/* Main Content Area (Strictly Zero Scroll) */}
-      <main className="flex-1 overflow-hidden flex flex-col">
+      <main className="flex-1 min-h-0 overflow-y-auto flex flex-col">
         {activeTab === 'home' && (
           <HomePage
             user={user}
@@ -172,7 +181,6 @@ export function StudentLayout({
             onGoToRsvp={() => setActiveTab('rsvp')}
             onReleaseSeat={handleReleaseSeat}
             onRescheduleSeat={handleCustomOrRescheduleSeat}
-            onToggleDemoFull={handleToggleDemoFull}
             onToast={setToastMessage}
           />
         )}

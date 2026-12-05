@@ -1,15 +1,11 @@
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 const STORAGE_KEY = 'jomshuttle_user';
 const RSVP_STORAGE_PREFIX = 'jomshuttle_rsvp_';
 const CARPOOL_STORAGE_PREFIX = 'jomshuttle_carpool_';
-const CHECKIN_STORAGE_PREFIX = 'jomshuttle_checkin_';
-const REGISTERED_STUDENTS_KEY = 'jomshuttle_registered_students';
-const ADMIN_DISPATCH_KEY = 'jomshuttle_admin_dispatch';
 
 export type UserRole = 'student' | 'admin';
 export type PortalSyncStatus = 'synced' | 'pending';
-
 export type DayOfWeek = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri';
 
 export interface DailySchedule {
@@ -56,7 +52,7 @@ export interface CustomRideRequest {
 export type RideDirection = 'toCampus' | 'returnHome';
 export type RsvpStatus = 'unconfirmed' | 'confirmed' | 'skipped' | 'released';
 export type BookingType = 'synced' | 'custom';
-export type SeatAllocationStatus = 'priority' | 'full_standby';
+export type SeatAllocationStatus = 'priority' | 'standard' | 'full_standby';
 export type BoardingStatus = 'reserved' | 'boarded' | 'no_show';
 
 export interface DirectionRsvpState {
@@ -92,151 +88,65 @@ export interface CheckInSimState {
   studentStatus: BoardingStatus;
 }
 
+export interface AdminFleetItem {
+  name: string;
+  slot: string;
+  direction: RideDirection;
+  occupied: number;
+  capacity: number;
+  status: 'Full' | 'Boarding' | 'Scheduled';
+}
+
+export interface AdminDashboard {
+  kpis: {
+    seatUtilizationRate: number;
+    predictedNoShowRate: number;
+    peakShortfall: number;
+    totalSeats: number;
+    bookings: number;
+  };
+  aiRecommendation: string;
+  fleetList: AdminFleetItem[];
+  dispatched: boolean;
+}
+
 const WEEKDAYS: DayOfWeek[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
-const MOCK_USERS: Record<string, User> = {
-  S001: {
-    id: 'S001',
-    name: 'Aiman Hakim',
-    role: 'student',
-    reliabilityScore: 98,
-    portalSyncStatus: 'synced',
-    schedule: [
-      { day: 'Mon', earliestClass: '08:30 AM', latestClass: '04:30 PM' },
-      { day: 'Tue', earliestClass: '08:30 AM', latestClass: '05:00 PM' },
-      { day: 'Wed', earliestClass: '09:00 AM', latestClass: '03:30 PM' },
-      { day: 'Thu', earliestClass: '08:30 AM', latestClass: '04:30 PM' },
-      { day: 'Fri', earliestClass: '08:30 AM', latestClass: '01:00 PM' },
-    ],
-  },
-  S002: {
-    id: 'S002',
-    name: 'Mei Ling Tan',
-    role: 'student',
-    reliabilityScore: 92,
-    portalSyncStatus: 'synced',
-    schedule: [
-      { day: 'Mon', earliestClass: '10:00 AM', latestClass: '03:00 PM' },
-      { day: 'Tue', earliestClass: '10:30 AM', latestClass: '04:00 PM' },
-      { day: 'Wed', earliestClass: '10:00 AM', latestClass: '02:30 PM' },
-      { day: 'Thu', earliestClass: '11:00 AM', latestClass: '04:30 PM' },
-      { day: 'Fri', earliestClass: '10:00 AM', latestClass: '01:30 PM' },
-    ],
-  },
-  ADMIN01: {
-    id: 'ADMIN01',
-    name: 'University Transport Admin',
-    role: 'admin',
-  },
-};
+async function apiRequest<T>(
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  const response = await fetch(path, init);
+  const body: unknown = await response.json();
 
-function getCustomRegisteredStudents(): User[] {
-  try {
-    const raw = localStorage.getItem(REGISTERED_STUDENTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as User[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+  if (!response.ok) {
+    const detail =
+      typeof body === 'object' &&
+      body !== null &&
+      'detail' in body &&
+      typeof body.detail === 'string'
+        ? body.detail
+        : 'The request could not be completed.';
+    throw new Error(detail);
   }
+
+  return body as T;
 }
 
-function getAllUsersMap(): Record<string, User> {
-  const map: Record<string, User> = { ...MOCK_USERS };
-  for (const student of getCustomRegisteredStudents()) {
-    map[student.id.toUpperCase()] = student;
-  }
-  return map;
-}
-
-export function getAllStudents(): User[] {
-  const presets = Object.values(MOCK_USERS).filter((u) => u.role === 'student');
-  const registered = getCustomRegisteredStudents();
-  return [...presets, ...registered];
-}
-
-export function getExtraShuttleDispatched(): boolean {
-  try {
-    return localStorage.getItem(ADMIN_DISPATCH_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export async function approveExtraShuttleDispatch(): Promise<boolean> {
-  if (USE_MOCK) {
-    localStorage.setItem(ADMIN_DISPATCH_KEY, 'true');
-    return true;
-  }
-
-  const response = await fetch('/api/admin/dispatch-extra', {
-    method: 'POST',
-  });
-  if (!response.ok) throw new Error('Failed to dispatch extra shuttle.');
-  return true;
-}
-
-export async function registerStudent(input: {
-  id: string;
-  name: string;
-}): Promise<User> {
-  const normalizedId = input.id.trim().toUpperCase();
-  const cleanName = input.name.trim();
-
-  if (!normalizedId) {
-    throw new Error('Student ID is required.');
-  }
-  if (!cleanName) {
-    throw new Error('Full Name is required.');
-  }
-
-  const allUsers = getAllUsersMap();
-  if (allUsers[normalizedId]) {
-    throw new Error(`ID "${normalizedId}" is already registered.`);
-  }
-
-  const newStudent: User = {
-    id: normalizedId,
-    name: cleanName,
-    role: 'student',
-    reliabilityScore: 100,
-    portalSyncStatus: 'pending',
-    schedule: [],
-  };
-
-  if (USE_MOCK) {
-    const existing = getCustomRegisteredStudents();
-    localStorage.setItem(
-      REGISTERED_STUDENTS_KEY,
-      JSON.stringify([...existing, newStudent])
-    );
-    return newStudent;
-  }
-
-  const response = await fetch('/api/admin/students', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(newStudent),
-  });
-  if (!response.ok) throw new Error('Failed to register student.');
-  return (await response.json()) as User;
-}
-
-export function getTomorrowSchedule(user: User): DailySchedule {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const jsDay = tomorrow.getDay(); // 0 = Sun, 1 = Mon ... 5 = Fri, 6 = Sat
-  const targetDay: DayOfWeek =
-    jsDay >= 1 && jsDay <= 5 ? WEEKDAYS[jsDay - 1] : 'Mon';
-
-  const found = user.schedule?.find((s) => s.day === targetDay);
-  if (found) return found;
-
+function jsonRequest(body: unknown, method = 'POST'): RequestInit {
   return {
-    day: targetDay,
-    earliestClass: '08:30 AM',
-    latestClass: '04:30 PM',
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   };
+}
+
+function persistUser(user: User): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+}
+
+function saveRsvpState(userId: string, bundle: UserRsvpBundle): void {
+  localStorage.setItem(`${RSVP_STORAGE_PREFIX}${userId}`, JSON.stringify(bundle));
 }
 
 function shiftTime12h(time12: string, deltaMinutes: number): string {
@@ -249,51 +159,96 @@ function shiftTime12h(time12: string, deltaMinutes: number): string {
   if (period === 'AM' && hours === 12) hours = 0;
 
   const total = (hours * 60 + minutes + deltaMinutes + 24 * 60) % (24 * 60);
-  const nextH24 = Math.floor(total / 60);
-  const nextM = total % 60;
-  const nextPeriod = nextH24 >= 12 ? 'PM' : 'AM';
-  const nextH12 = nextH24 % 12 === 0 ? 12 : nextH24 % 12;
-  return `${String(nextH12).padStart(2, '0')}:${String(nextM).padStart(2, '0')} ${nextPeriod}`;
+  const nextHour = Math.floor(total / 60);
+  const nextMinute = total % 60;
+  const nextPeriod = nextHour >= 12 ? 'PM' : 'AM';
+  const displayHour = nextHour % 12 === 0 ? 12 : nextHour % 12;
+  return `${String(displayHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')} ${nextPeriod}`;
 }
 
 function buildDefaultRsvpBundle(user: User): UserRsvpBundle {
   const tomorrow = getTomorrowSchedule(user);
   const morningSlot = shiftTime12h(tomorrow.earliestClass, -50);
-  const morningPredicted = shiftTime12h(morningSlot, 5);
   const returnSlot = shiftTime12h(tomorrow.latestClass, 15);
-  const returnPredicted = shiftTime12h(returnSlot, 5);
 
   return {
     toCampus: {
       status: 'unconfirmed',
       bookingType: 'synced',
       assignedSlot: morningSlot,
-      predictedBoardingTime: morningPredicted,
+      predictedBoardingTime: shiftTime12h(morningSlot, 5),
       seatStatus: 'priority',
-      aiReason: 'Based on 12% predicted no-show rate & 5-min delay',
+      aiReason: 'Based on predicted no-show rate & 5-min delay',
       boardingStatus: 'reserved',
     },
     returnHome: {
       status: 'unconfirmed',
       bookingType: 'synced',
       assignedSlot: returnSlot,
-      predictedBoardingTime: returnPredicted,
+      predictedBoardingTime: shiftTime12h(returnSlot, 5),
       seatStatus: 'priority',
-      aiReason: 'Balanced across 18% drop-off & 5-min evening delay',
+      aiReason: 'Balanced across predicted drop-off & 5-min evening delay',
       boardingStatus: 'reserved',
     },
   };
 }
 
-function saveRsvpState(userId: string, bundle: UserRsvpBundle): void {
-  localStorage.setItem(`${RSVP_STORAGE_PREFIX}${userId}`, JSON.stringify(bundle));
+function toUser(
+  user: Omit<User, 'portalSyncStatus' | 'schedule'> & {
+    portalStatus: PortalSyncStatus;
+  },
+  schedule: DailySchedule[] = []
+): User {
+  return {
+    id: user.id,
+    name: user.name,
+    role: user.role,
+    reliabilityScore: user.reliabilityScore,
+    portalSyncStatus: user.portalStatus,
+    schedule,
+  };
+}
+
+async function fetchSchedule(studentId: string): Promise<DailySchedule[]> {
+  const schedule = await apiRequest<
+    Record<DayOfWeek, { earliest: string | null; latest: string | null }>
+  >(`/api/schedule/${encodeURIComponent(studentId)}`);
+
+  return WEEKDAYS.flatMap((day) => {
+    const item = schedule[day];
+    if (!item?.earliest || !item.latest) return [];
+    return [
+      {
+        day,
+        earliestClass: item.earliest,
+        latestClass: item.latest,
+      },
+    ];
+  });
+}
+
+export function getTomorrowSchedule(user: User): DailySchedule {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const jsDay = tomorrow.getDay();
+  const targetDay: DayOfWeek =
+    jsDay >= 1 && jsDay <= 5 ? WEEKDAYS[jsDay - 1] : 'Mon';
+
+  return (
+    user.schedule?.find((schedule) => schedule.day === targetDay) ?? {
+      day: targetDay,
+      earliestClass: '08:30 AM',
+      latestClass: '04:30 PM',
+    }
+  );
 }
 
 export function getRsvpState(user: User): UserRsvpBundle {
   const fallback = buildDefaultRsvpBundle(user);
+  const raw = localStorage.getItem(`${RSVP_STORAGE_PREFIX}${user.id}`);
+  if (!raw) return fallback;
+
   try {
-    const raw = localStorage.getItem(`${RSVP_STORAGE_PREFIX}${user.id}`);
-    if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<UserRsvpBundle>;
     if (!parsed.toCampus || !parsed.returnHome) return fallback;
     return {
@@ -305,99 +260,98 @@ export function getRsvpState(user: User): UserRsvpBundle {
   }
 }
 
+export async function fetchRsvpState(userId: string): Promise<UserRsvpBundle> {
+  const bundle = await apiRequest<UserRsvpBundle>(
+    `/api/pass/${encodeURIComponent(userId)}`
+  );
+  saveRsvpState(userId, bundle);
+  return bundle;
+}
+
+export async function getAllStudents(): Promise<User[]> {
+  const users = await apiRequest<
+    Array<Omit<User, 'portalSyncStatus' | 'schedule'> & { portalStatus: PortalSyncStatus }>
+  >('/api/admin/students');
+  return users.map((user) => toUser(user));
+}
+
+export async function getAdminDashboard(): Promise<AdminDashboard> {
+  return apiRequest<AdminDashboard>('/api/admin/dashboard');
+}
+
+export async function approveExtraShuttleDispatch(): Promise<boolean> {
+  await apiRequest<{ dispatched: boolean }>(
+    '/api/admin/dispatch',
+    jsonRequest({})
+  );
+  return true;
+}
+
+export async function registerStudent(input: {
+  id: string;
+  name: string;
+}): Promise<User> {
+  const id = input.id.trim().toUpperCase();
+  const name = input.name.trim();
+  if (!id) throw new Error('Student ID is required.');
+  if (!name) throw new Error('Full Name is required.');
+
+  const response = await apiRequest<{
+    newStudent: Omit<User, 'portalSyncStatus' | 'schedule'> & {
+      portalStatus: PortalSyncStatus;
+    };
+  }>('/api/admin/students', jsonRequest({ id, name }));
+
+  return toUser(response.newStudent);
+}
+
 export async function confirmRsvp(
   user: User,
   direction: RideDirection
 ): Promise<UserRsvpBundle> {
-  if (USE_MOCK) {
-    await new Promise((resolve) => window.setTimeout(resolve, 500));
-    const current = getRsvpState(user);
-    const defaults = buildDefaultRsvpBundle(user);
-    const updated: UserRsvpBundle = {
-      ...current,
-      [direction]: {
-        ...defaults[direction],
-        status: 'confirmed',
-        bookingType: 'synced',
-        seatStatus: 'priority',
-        boardingStatus: 'reserved',
-      },
-    };
-    saveRsvpState(user.id, updated);
-    const checkIn = getCheckInState(user.id);
-    if (checkIn.studentStatus !== 'reserved') {
-      saveCheckInState(user.id, { ...checkIn, studentStatus: 'reserved' });
-    }
-    return updated;
-  }
-
-  const response = await fetch('/api/rsvp/confirm', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: user.id, direction }),
-  });
-  if (!response.ok) throw new Error('Failed to confirm RSVP.');
-  return (await response.json()) as UserRsvpBundle;
+  await apiRequest(
+    '/api/rsvp/confirm',
+    jsonRequest({ userId: user.id, direction })
+  );
+  return fetchRsvpState(user.id);
 }
 
 export async function skipRsvp(
   user: User,
   direction: RideDirection
 ): Promise<UserRsvpBundle> {
-  if (USE_MOCK) {
-    const current = getRsvpState(user);
-    const updated: UserRsvpBundle = {
-      ...current,
-      [direction]: {
-        ...current[direction],
-        status: 'skipped',
-        boardingStatus: 'reserved',
-      },
-    };
-    saveRsvpState(user.id, updated);
-    return updated;
-  }
-
-  const response = await fetch('/api/rsvp/skip', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: user.id, direction }),
-  });
-  if (!response.ok) throw new Error('Failed to skip RSVP.');
-  return (await response.json()) as UserRsvpBundle;
+  await apiRequest(
+    '/api/rsvp/skip',
+    jsonRequest({ userId: user.id, direction })
+  );
+  return fetchRsvpState(user.id);
 }
 
 export async function releaseSeat(
   user: User,
   direction: RideDirection
 ): Promise<UserRsvpBundle> {
-  if (USE_MOCK) {
-    const current = getRsvpState(user);
-    const defaults = buildDefaultRsvpBundle(user);
-    const updated: UserRsvpBundle = {
-      ...current,
-      [direction]: {
-        ...defaults[direction],
-        status: 'released',
-        bookingType: 'synced',
-        seatStatus: 'priority',
-        boardingStatus: 'reserved',
-      },
-    };
-    saveRsvpState(user.id, updated);
+  await apiRequest(
+    '/api/pass/release',
+    jsonRequest({ userId: user.id, direction })
+  );
+  return fetchRsvpState(user.id);
+}
 
-    const checkIn = getCheckInState(user.id);
-    saveCheckInState(user.id, { ...checkIn, studentStatus: 'reserved' });
-    return updated;
-  }
+export interface ShuttleSlotOption {
+  slotTime: string;
+  booked: number;
+  capacity: number;
+  seatsLeft: number;
+  isFull: boolean;
+}
 
-  const response = await fetch('/api/pass/release', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: user.id, direction }),
-  });
-  if (!response.ok) throw new Error('Failed to release seat.');
-  return (await response.json()) as UserRsvpBundle;
+export async function fetchShuttleSlots(
+  direction: RideDirection
+): Promise<ShuttleSlotOption[]> {
+  return apiRequest<ShuttleSlotOption[]>(
+    `/api/shuttle/slots?direction=${encodeURIComponent(direction)}`
+  );
 }
 
 export async function bookCustomOrReschedulePass(
@@ -405,91 +359,44 @@ export async function bookCustomOrReschedulePass(
   direction: RideDirection,
   newTime12h: string
 ): Promise<UserRsvpBundle> {
-  if (USE_MOCK) {
-    const current = getRsvpState(user);
-    const updated: UserRsvpBundle = {
-      ...current,
-      [direction]: {
-        ...current[direction],
-        status: 'confirmed',
-        bookingType: 'custom',
-        assignedSlot: newTime12h,
-        predictedBoardingTime: shiftTime12h(newTime12h, 5),
-        seatStatus: 'priority',
-        boardingStatus: 'reserved',
-        aiReason: 'Custom slot · Based on 12% no-show rate & 5-min delay',
-      },
-    };
-    saveRsvpState(user.id, updated);
-
-    const checkIn = getCheckInState(user.id);
-    saveCheckInState(user.id, { ...checkIn, studentStatus: 'reserved' });
-    return updated;
-  }
-
-  const response = await fetch('/api/pass/reschedule', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: user.id, direction, newTime: newTime12h }),
-  });
-  if (!response.ok) throw new Error('Failed to update shuttle pass.');
-  return (await response.json()) as UserRsvpBundle;
+  await apiRequest(
+    '/api/pass/custom',
+    jsonRequest({ userId: user.id, direction, newTime: newTime12h })
+  );
+  return fetchRsvpState(user.id);
 }
 
-export function toggleSeatFullDemo(
-  user: User,
-  direction: RideDirection
-): UserRsvpBundle {
-  const current = getRsvpState(user);
-  const nextSeatStatus: SeatAllocationStatus =
-    current[direction].seatStatus === 'priority' ? 'full_standby' : 'priority';
-  const updated: UserRsvpBundle = {
-    ...current,
-    [direction]: {
-      ...current[direction],
-      seatStatus: nextSeatStatus,
-    },
-  };
-  saveRsvpState(user.id, updated);
-  return updated;
-}
-
-// --- Carpool Alternatives ---
-
-function getDefaultCarpoolMatches(): CarpoolMatch[] {
-  return [
-    {
-      id: 'CP-1',
-      driverName: 'Daniel Tan',
-      verified: true,
-      departureTime: '07:45 AM',
-      seatsLeft: 2,
-      fuelSplit: 'RM 2.50',
-      requested: false,
-    },
-    {
-      id: 'CP-2',
-      driverName: 'Siti Nurhaliza',
-      verified: true,
-      departureTime: '07:50 AM',
-      seatsLeft: 1,
-      fuelSplit: 'RM 3.00',
-      requested: false,
-    },
-  ];
-}
+const DEFAULT_CARPOOL_MATCHES: CarpoolMatch[] = [
+  {
+    id: 'CP-1',
+    driverName: 'Daniel Tan',
+    verified: true,
+    departureTime: '07:45 AM',
+    seatsLeft: 2,
+    fuelSplit: 'RM 2.50',
+    requested: false,
+  },
+  {
+    id: 'CP-2',
+    driverName: 'Siti Nurhaliza',
+    verified: true,
+    departureTime: '07:50 AM',
+    seatsLeft: 1,
+    fuelSplit: 'RM 3.00',
+    requested: false,
+  },
+];
 
 export function getCarpoolMatches(userId: string): CarpoolMatch[] {
+  const raw = localStorage.getItem(`${CARPOOL_STORAGE_PREFIX}${userId}`);
+  if (!raw) return DEFAULT_CARPOOL_MATCHES;
   try {
-    const raw = localStorage.getItem(`${CARPOOL_STORAGE_PREFIX}${userId}`);
-    if (!raw) return getDefaultCarpoolMatches();
-    const parsed = JSON.parse(raw) as CarpoolMatch[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return getDefaultCarpoolMatches();
-    }
-    return parsed;
+    const matches = JSON.parse(raw) as CarpoolMatch[];
+    return Array.isArray(matches) && matches.length > 0
+      ? matches
+      : DEFAULT_CARPOOL_MATCHES;
   } catch {
-    return getDefaultCarpoolMatches();
+    return DEFAULT_CARPOOL_MATCHES;
   }
 }
 
@@ -497,232 +404,125 @@ export async function requestCarpoolMatch(
   userId: string,
   matchId: string
 ): Promise<CarpoolMatch[]> {
-  if (USE_MOCK) {
-    const current = getCarpoolMatches(userId);
-    const updated = current.map((match) =>
-      match.id === matchId ? { ...match, requested: true } : match
-    );
-    localStorage.setItem(
-      `${CARPOOL_STORAGE_PREFIX}${userId}`,
-      JSON.stringify(updated)
-    );
-    return updated;
-  }
-
-  const response = await fetch('/api/carpool/request', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId, matchId }),
-  });
-  if (!response.ok) throw new Error('Failed to request carpool.');
-  return (await response.json()) as CarpoolMatch[];
+  const updated = getCarpoolMatches(userId).map((match) =>
+    match.id === matchId ? { ...match, requested: true } : match
+  );
+  localStorage.setItem(
+    `${CARPOOL_STORAGE_PREFIX}${userId}`,
+    JSON.stringify(updated)
+  );
+  return updated;
 }
 
-// --- Check-In Boarding Simulator & Reliability Score ---
-
-function getDefaultCheckInState(): CheckInSimState {
+export async function getCheckInState(
+  userId: string,
+  direction: RideDirection,
+  slot: string
+): Promise<CheckInSimState> {
+  const live = await apiRequest<{
+    shuttleName: string;
+    occupied: number;
+    capacity: number;
+    standbyReleased: number;
+    boardingStatus: BoardingStatus;
+  }>(
+    `/api/shuttle/live/${encodeURIComponent(slot)}?studentId=${encodeURIComponent(userId)}&direction=${direction}`
+  );
   return {
-    shuttleCode: 'Shuttle #04',
-    seatsFilled: 38,
-    seatsTotal: 40,
-    standbyReleased: 2,
-    studentStatus: 'reserved',
+    shuttleCode: live.shuttleName,
+    seatsFilled: live.occupied,
+    seatsTotal: live.capacity,
+    standbyReleased: live.standbyReleased,
+    studentStatus: live.boardingStatus,
   };
 }
 
-export function getCheckInState(userId: string): CheckInSimState {
-  try {
-    const raw = localStorage.getItem(`${CHECKIN_STORAGE_PREFIX}${userId}`);
-    if (!raw) return getDefaultCheckInState();
-    const parsed = JSON.parse(raw) as Partial<CheckInSimState>;
-    return { ...getDefaultCheckInState(), ...parsed };
-  } catch {
-    return getDefaultCheckInState();
-  }
-}
-
-function saveCheckInState(userId: string, state: CheckInSimState): void {
-  localStorage.setItem(
-    `${CHECKIN_STORAGE_PREFIX}${userId}`,
-    JSON.stringify(state)
-  );
-}
-
-function persistUser(user: User): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+interface CheckInResult {
+  checkIn: CheckInSimState;
+  updatedUser: User;
+  updatedRsvp: UserRsvpBundle;
+  warningMsg?: string;
 }
 
 export async function simulateCardTap(
   user: User,
   direction: RideDirection
-): Promise<{
-  checkIn: CheckInSimState;
-  updatedUser: User;
-  updatedRsvp: UserRsvpBundle;
-}> {
-  const current = getCheckInState(user.id);
-  const currentRsvp = getRsvpState(user);
-  const alreadyBoarded = currentRsvp[direction].boardingStatus === 'boarded';
-
-  const nextCheckIn: CheckInSimState = {
-    ...current,
-    seatsFilled: alreadyBoarded
-      ? current.seatsFilled
-      : Math.min(current.seatsTotal, current.seatsFilled + 1),
-    studentStatus: 'boarded',
-  };
-
-  const baseScore = user.reliabilityScore ?? 95;
-  const nextScore = alreadyBoarded ? baseScore : Math.min(100, baseScore + 1);
-  const updatedUser: User = {
-    ...user,
-    reliabilityScore: nextScore,
-  };
-
-  const updatedRsvp: UserRsvpBundle = {
-    ...currentRsvp,
-    [direction]: {
-      ...currentRsvp[direction],
-      boardingStatus: 'boarded',
-    },
-  };
-
-  saveCheckInState(user.id, nextCheckIn);
-  saveRsvpState(user.id, updatedRsvp);
+): Promise<CheckInResult> {
+  const pass = getRsvpState(user)[direction];
+  const result = await apiRequest<{ reliabilityScore: number }>(
+    '/api/checkin/tap',
+    jsonRequest({ userId: user.id, direction })
+  );
+  const updatedUser = { ...user, reliabilityScore: result.reliabilityScore };
   persistUser(updatedUser);
-
-  return { checkIn: nextCheckIn, updatedUser, updatedRsvp };
+  const [checkIn, updatedRsvp] = await Promise.all([
+    getCheckInState(user.id, direction, pass.assignedSlot),
+    fetchRsvpState(user.id),
+  ]);
+  return { checkIn, updatedUser, updatedRsvp };
 }
 
 export async function simulateNoShow(
   user: User,
   direction: RideDirection
-): Promise<{
-  checkIn: CheckInSimState;
-  updatedUser: User;
-  updatedRsvp: UserRsvpBundle;
-}> {
-  const current = getCheckInState(user.id);
-  const currentRsvp = getRsvpState(user);
-  const wasBoarded = currentRsvp[direction].boardingStatus === 'boarded';
-
-  const nextCheckIn: CheckInSimState = {
-    ...current,
-    seatsFilled: wasBoarded
-      ? Math.max(0, current.seatsFilled - 1)
-      : current.seatsFilled,
-    studentStatus: 'no_show',
-  };
-
-  const baseScore = user.reliabilityScore ?? 95;
-  const nextScore = Math.max(0, baseScore - 10);
-  const updatedUser: User = {
-    ...user,
-    reliabilityScore: nextScore,
-  };
-
-  const updatedRsvp: UserRsvpBundle = {
-    ...currentRsvp,
-    [direction]: {
-      ...currentRsvp[direction],
-      boardingStatus: 'no_show',
-    },
-  };
-
-  saveCheckInState(user.id, nextCheckIn);
-  saveRsvpState(user.id, updatedRsvp);
+): Promise<CheckInResult> {
+  const pass = getRsvpState(user)[direction];
+  const result = await apiRequest<{ reliabilityScore: number; warningMsg: string }>(
+    '/api/checkin/noshow',
+    jsonRequest({ userId: user.id, direction })
+  );
+  const updatedUser = { ...user, reliabilityScore: result.reliabilityScore };
   persistUser(updatedUser);
-
-  return { checkIn: nextCheckIn, updatedUser, updatedRsvp };
+  const [checkIn, updatedRsvp] = await Promise.all([
+    getCheckInState(user.id, direction, pass.assignedSlot),
+    fetchRsvpState(user.id),
+  ]);
+  return { checkIn, updatedUser, updatedRsvp, warningMsg: result.warningMsg };
 }
-
-export function resetCheckInDemo(
-  user: User,
-  direction: RideDirection
-): {
-  checkIn: CheckInSimState;
-  updatedUser: User;
-  updatedRsvp: UserRsvpBundle;
-} {
-  const defaultCheckIn = getDefaultCheckInState();
-  const allUsers = getAllUsersMap();
-  const baseMockScore = allUsers[user.id]?.reliabilityScore ?? 98;
-  const updatedUser: User = {
-    ...user,
-    reliabilityScore: baseMockScore,
-  };
-
-  const currentRsvp = getRsvpState(user);
-  const updatedRsvp: UserRsvpBundle = {
-    ...currentRsvp,
-    [direction]: {
-      ...currentRsvp[direction],
-      boardingStatus: 'reserved',
-    },
-  };
-
-  saveCheckInState(user.id, defaultCheckIn);
-  saveRsvpState(user.id, updatedRsvp);
-  persistUser(updatedUser);
-
-  return { checkIn: defaultCheckIn, updatedUser, updatedRsvp };
-}
-
-// --- Auth & Custom Ride ---
 
 export function getStoredUser(): User | null {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as User;
-    if (!parsed || typeof parsed.id !== 'string' || typeof parsed.role !== 'string') {
-      return null;
-    }
-    const allUsers = getAllUsersMap();
-    if (USE_MOCK && allUsers[parsed.id]) {
-      return {
-        ...allUsers[parsed.id],
-        reliabilityScore:
-          typeof parsed.reliabilityScore === 'number'
-            ? parsed.reliabilityScore
-            : allUsers[parsed.id].reliabilityScore,
-      };
-    }
-    return parsed;
+    return parsed && typeof parsed.id === 'string' && typeof parsed.role === 'string'
+      ? parsed
+      : null;
   } catch {
     return null;
   }
 }
 
-export async function loginUser(id: string, _password?: string): Promise<User> {
+export async function loginUser(id: string, password = ''): Promise<User> {
   const normalizedId = id.trim().toUpperCase();
-
   if (!normalizedId) {
     throw new Error('Please enter your Student or Admin ID.');
   }
 
-  if (USE_MOCK) {
-    const allUsers = getAllUsersMap();
-    const user = allUsers[normalizedId];
-    if (!user) {
-      throw new Error('ID not found. Try S001, S002, or ADMIN01.');
+  const response = await apiRequest<
+    Omit<User, 'portalSyncStatus' | 'schedule'> & {
+      portalStatus: PortalSyncStatus;
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-    return user;
+  >(
+    '/api/auth/login',
+    jsonRequest({ id: normalizedId, password })
+  );
+  let user = toUser(response);
+
+  if (user.role === 'student') {
+    const [schedule, rsvp] = await Promise.all([
+      fetchSchedule(user.id),
+      fetchRsvpState(user.id),
+    ]);
+    user = {
+      ...user,
+      schedule,
+      portalSyncStatus: schedule.length > 0 ? 'synced' : 'pending',
+    };
+    saveRsvpState(user.id, rsvp);
   }
 
-  const response = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: normalizedId, password: _password ?? '' }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Invalid credentials. Please try again.');
-  }
-
-  const user = (await response.json()) as User;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+  persistUser(user);
   return user;
 }
 
@@ -735,27 +535,8 @@ export async function submitCustomRideRequest(params: {
   direction: CustomRideDirection;
   requestedTime: string;
 }): Promise<CustomRideRequest> {
-  if (USE_MOCK) {
-    const request: CustomRideRequest = {
-      id: `CR-${Date.now()}`,
-      userId: params.userId,
-      direction: params.direction,
-      requestedTime: params.requestedTime,
-      priority: 'standard',
-      createdAt: new Date().toISOString(),
-    };
-    return request;
-  }
-
-  const response = await fetch('/api/rides/custom', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to submit custom ride request.');
-  }
-
-  return (await response.json()) as CustomRideRequest;
+  return apiRequest<CustomRideRequest>(
+    '/api/rides/custom',
+    jsonRequest(params)
+  );
 }

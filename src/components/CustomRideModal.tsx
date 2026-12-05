@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
-import { AlertTriangle, Clock, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, AlertTriangle, X } from 'lucide-react';
 import {
+  fetchShuttleSlots,
   submitCustomRideRequest,
   type CustomRideDirection,
   type RideDirection,
+  type ShuttleSlotOption,
 } from '../services/api';
 
 interface CustomRideModalProps {
@@ -23,39 +25,36 @@ interface CustomRideModalProps {
   ) => Promise<void>;
 }
 
-const PRESET_TIMES: Record<CustomRideDirection, { label: string; value: string }[]> = {
+const FALLBACK_SLOTS: Record<CustomRideDirection, ShuttleSlotOption[]> = {
   to_campus: [
-    { label: '07:30 AM', value: '07:30' },
-    { label: '09:00 AM', value: '09:00' },
-    { label: '11:00 AM', value: '11:00' },
-    { label: '01:00 PM', value: '13:00' },
+    { slotTime: '07:00 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '07:20 AM', booked: 40, capacity: 40, seatsLeft: 0, isFull: true },
+    { slotTime: '07:40 AM', booked: 38, capacity: 40, seatsLeft: 2, isFull: false },
+    { slotTime: '08:00 AM', booked: 36, capacity: 40, seatsLeft: 4, isFull: false },
+    { slotTime: '08:20 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '08:40 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '09:00 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '09:20 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '09:40 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '10:00 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '10:20 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '10:40 AM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
   ],
   return_home: [
-    { label: '12:30 PM', value: '12:30' },
-    { label: '02:30 PM', value: '14:30' },
-    { label: '04:30 PM', value: '16:30' },
-    { label: '06:30 PM', value: '18:30' },
+    { slotTime: '03:00 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '03:20 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '03:40 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '04:00 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '04:20 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '04:40 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '05:00 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '05:20 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '05:40 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '06:00 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '06:20 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
+    { slotTime: '06:40 PM', booked: 0, capacity: 40, seatsLeft: 40, isFull: false },
   ],
 };
-
-function getNextHalfHourTime24(): string {
-  const now = new Date();
-  const totalMinutes = now.getHours() * 60 + now.getMinutes();
-  const nextHalfHourMinutes = (Math.floor(totalMinutes / 30) + 1) * 30;
-  const wrapped = nextHalfHourMinutes % (24 * 60);
-  const hours = Math.floor(wrapped / 60);
-  const minutes = wrapped % 60;
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-}
-
-function formatTime24To12(time24: string): string {
-  const [hourStr, minuteStr] = time24.split(':');
-  const hourNum = Number(hourStr);
-  if (Number.isNaN(hourNum) || !minuteStr) return time24;
-  const period = hourNum >= 12 ? 'PM' : 'AM';
-  const hour12 = hourNum % 12 === 0 ? 12 : hourNum % 12;
-  return `${String(hour12).padStart(2, '0')}:${minuteStr} ${period}`;
-}
 
 export function CustomRideModal({
   userId,
@@ -69,8 +68,17 @@ export function CustomRideModal({
 }: CustomRideModalProps) {
   const [direction, setDirection] =
     useState<CustomRideDirection>(initialDirection);
-  const [timeValue, setTimeValue] = useState<string>(getNextHalfHourTime24);
+  const [slots, setSlots] = useState<ShuttleSlotOption[]>(
+    () => FALLBACK_SLOTS[initialDirection]
+  );
+  const [selectedSlot, setSelectedSlot] = useState<string>(() => {
+    const firstAvailable = FALLBACK_SLOTS[initialDirection].find(
+      (slot) => !slot.isFull
+    );
+    return firstAvailable?.slotTime ?? FALLBACK_SLOTS[initialDirection][0].slotTime;
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const isRescheduleMode = Boolean(onReschedule);
   const existingSlot = !isRescheduleMode
@@ -78,41 +86,81 @@ export function CustomRideModal({
     : null;
   const willReplaceActivePass = Boolean(existingSlot && onReplacePass);
 
+  useEffect(() => {
+    let cancelled = false;
+    const apiDirection: RideDirection =
+      direction === 'to_campus' ? 'toCampus' : 'returnHome';
+
+    fetchShuttleSlots(apiDirection)
+      .then((liveSlots) => {
+        if (cancelled || liveSlots.length === 0) return;
+        setSlots(liveSlots);
+        setSelectedSlot((current) => {
+          if (liveSlots.some((s) => s.slotTime === current)) return current;
+          const firstOpen = liveSlots.find((s) => !s.isFull);
+          return firstOpen?.slotTime ?? liveSlots[0].slotTime;
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const fallback = FALLBACK_SLOTS[direction];
+        setSlots(fallback);
+        setSelectedSlot((current) => {
+          if (fallback.some((s) => s.slotTime === current)) return current;
+          const firstOpen = fallback.find((s) => !s.isFull);
+          return firstOpen?.slotTime ?? fallback[0].slotTime;
+        });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [direction]);
+
+  const activeSlotInfo = slots.find((s) => s.slotTime === selectedSlot);
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!timeValue) return;
+    if (!selectedSlot) return;
+    setError(null);
     setIsSubmitting(true);
     try {
-      const formattedTime = formatTime24To12(timeValue);
       const directionLabel =
         direction === 'to_campus' ? 'To Campus' : 'Return Home';
+      const standbySuffix = activeSlotInfo?.isFull ? ' · Standby Queue' : '';
 
       if (onReschedule) {
-        await onReschedule(formattedTime);
-        onSuccess(`Shuttle rescheduled to ${formattedTime}`);
+        await onReschedule(selectedSlot);
+        onSuccess(`Shuttle rescheduled to ${selectedSlot}${standbySuffix}`);
       } else if (onReplacePass) {
         const mappedDirection: RideDirection =
           direction === 'to_campus' ? 'toCampus' : 'returnHome';
-        await onReplacePass(mappedDirection, formattedTime);
+        await onReplacePass(mappedDirection, selectedSlot);
         onSuccess(
           willReplaceActivePass
-            ? `Shuttle pass replaced with ${formattedTime} (${directionLabel})`
-            : `Custom ride confirmed for ${formattedTime} (${directionLabel})`
+            ? `Shuttle pass replaced with ${selectedSlot} (${directionLabel})${standbySuffix}`
+            : `Custom ride confirmed for ${selectedSlot} (${directionLabel})${standbySuffix}`
         );
       } else {
         await submitCustomRideRequest({
           userId,
           direction,
-          requestedTime: formattedTime,
+          requestedTime: selectedSlot,
         });
-        onSuccess(`Custom ride requested for ${formattedTime} (${directionLabel})`);
+        onSuccess(
+          `Custom ride requested for ${selectedSlot} (${directionLabel})${standbySuffix}`
+        );
       }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update shuttle slot. Please ensure backend is running.'
+      );
     } finally {
       setIsSubmitting(false);
     }
   }
-
-  const presets = PRESET_TIMES[direction];
 
   return (
     <div
@@ -150,7 +198,10 @@ export function CustomRideModal({
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
               <button
                 type="button"
-                onClick={() => setDirection('to_campus')}
+                onClick={() => {
+                  setDirection('to_campus');
+                  setError(null);
+                }}
                 className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
                   direction === 'to_campus'
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -161,7 +212,10 @@ export function CustomRideModal({
               </button>
               <button
                 type="button"
-                onClick={() => setDirection('return_home')}
+                onClick={() => {
+                  setDirection('return_home');
+                  setError(null);
+                }}
                 className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
                   direction === 'return_home'
                     ? 'bg-white text-slate-900 shadow-xs'
@@ -188,60 +242,82 @@ export function CustomRideModal({
             </div>
           )}
 
-          {/* Preset Shuttle Slots */}
+          {/* Live Scheduled Shuttle Slots */}
           <div>
-            <p className="text-xs font-medium text-slate-700 mb-2">
-              Preferred Shuttle Slot
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {presets.map((preset) => {
-                const selected = timeValue === preset.value;
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-medium text-slate-700">
+                Select Shuttle Slot
+              </p>
+              <span className="text-[10px] text-slate-400">
+                Full slots queue as Standby
+              </span>
+            </div>
+            <div className="max-h-52 overflow-y-auto pr-0.5 grid grid-cols-2 gap-2">
+              {slots.map((slot) => {
+                const selected = selectedSlot === slot.slotTime;
                 return (
                   <button
-                    key={preset.value}
+                    key={slot.slotTime}
                     type="button"
-                    onClick={() => setTimeValue(preset.value)}
-                    className={`h-9 rounded-xl border text-xs font-medium transition cursor-pointer ${
+                    onClick={() => {
+                      setSelectedSlot(slot.slotTime);
+                      setError(null);
+                    }}
+                    className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer ${
                       selected
                         ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-slate-300'
+                        : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    {preset.label}
+                    <p className="text-xs font-semibold tabular-nums leading-tight">
+                      {slot.slotTime}
+                    </p>
+                    <p
+                      className={`text-[10px] mt-0.5 font-medium ${
+                        selected
+                          ? slot.isFull
+                            ? 'text-amber-300'
+                            : 'text-emerald-300'
+                          : slot.isFull
+                            ? 'text-amber-700'
+                            : 'text-emerald-700'
+                      }`}
+                    >
+                      {slot.isFull
+                        ? 'Full · Standby'
+                        : `${slot.seatsLeft} ${slot.seatsLeft === 1 ? 'seat' : 'seats'} left`}
+                    </p>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Custom Time Input */}
-          <div>
-            <label
-              htmlFor="custom-ride-time"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
-            >
-              Or pick exact time
-            </label>
-            <div className="relative">
-              <Clock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                id="custom-ride-time"
-                type="time"
-                value={timeValue}
-                onChange={(e) => setTimeValue(e.target.value)}
-                required
-                className="w-full h-10 pl-10 pr-3.5 rounded-xl bg-slate-50/70 border border-slate-200 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-slate-900 transition-colors"
-              />
-            </div>
-          </div>
-
-          {/* Priority Note */}
-          {!willReplaceActivePass && (
+          {/* Context Note */}
+          {activeSlotInfo?.isFull ? (
+            <p className="text-[11px] leading-relaxed text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2">
+              This shuttle is currently full ({activeSlotInfo.booked}/
+              {activeSlotInfo.capacity}). You will be placed on{' '}
+              <span className="font-semibold">Standby</span> and shown carpool
+              alternatives.
+            </p>
+          ) : !willReplaceActivePass ? (
             <p className="text-[11px] leading-relaxed text-slate-500 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2">
               {isRescheduleMode
                 ? 'Your boarding pass will update immediately with the new slot.'
                 : 'Standard priority — assigned after urgent class commuters.'}
             </p>
+          ) : null}
+
+          {/* Error Feedback */}
+          {error && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 text-xs text-rose-600 bg-rose-50 border border-rose-200/70 rounded-xl px-3 py-2"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{error}</span>
+            </div>
           )}
 
           {/* Footer Buttons */}
@@ -260,11 +336,13 @@ export function CustomRideModal({
             >
               {isSubmitting
                 ? 'Updating...'
-                : isRescheduleMode
-                  ? 'Confirm New Time'
-                  : willReplaceActivePass
-                    ? 'Confirm & Replace'
-                    : 'Submit Request'}
+                : activeSlotInfo?.isFull
+                  ? 'Join Standby'
+                  : isRescheduleMode
+                    ? 'Confirm New Time'
+                    : willReplaceActivePass
+                      ? 'Confirm & Replace'
+                      : 'Submit Request'}
             </button>
           </div>
         </form>

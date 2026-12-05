@@ -1,0 +1,199 @@
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend.allocator import allocate_slot
+from backend.main import create_app
+
+
+class BackendApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        database_path = Path(self.temporary_directory.name) / "test.sqlite3"
+        self.client = TestClient(create_app(database_path))
+        self.database_path = database_path
+
+    def tearDown(self) -> None:
+        self.client.close()
+        self.temporary_directory.cleanup()
+
+    def test_seeded_login_schedule_and_four_table_schema(self) -> None:
+        login = self.client.post(
+            "/api/auth/login", json={"id": "s001", "password": "ignored"}
+        )
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()["reliabilityScore"], 98)
+
+        schedule = self.client.get("/api/schedule/S001")
+        self.assertEqual(schedule.status_code, 200)
+        self.assertEqual(schedule.json()["Mon"]["earliest"], "08:30 AM")
+
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            table_names = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master "
+                    "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+        self.assertEqual(
+            table_names,
+            {"users", "schedules", "shuttles", "reservations"},
+        )
+
+    def test_confirm_custom_replace_and_release_keep_occupancy_consistent(self) -> None:
+        confirmed = self.client.post(
+            "/api/rsvp/confirm",
+            json={"userId": "S001", "direction": "toCampus"},
+        )
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(confirmed.json()["assignedSlot"], "08:00 AM")
+
+        custom = self.client.post(
+            "/api/pass/custom",
+            json={
+                "userId": "S001",
+                "direction": "toCampus",
+                "newTime": "09:00 AM",
+            },
+        )
+        self.assertEqual(custom.status_code, 200)
+        self.assertEqual(custom.json()["seatStatus"], "standard")
+        self.assertEqual(custom.json()["assignedSlot"], "09:00 AM")
+
+        released = self.client.post(
+            "/api/pass/release",
+            json={"userId": "S001", "direction": "toCampus"},
+        )
+        self.assertEqual(released.status_code, 200)
+        self.assertEqual(released.json()["status"], "released")
+
+        state = self.client.get("/api/pass/S001").json()["toCampus"]
+        self.assertEqual(state["status"], "released")
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            old_slot_count = connection.execute(
+                "SELECT booked_count FROM shuttles WHERE slot_time = '08:00 AM'"
+            ).fetchone()[0]
+            custom_slot_count = connection.execute(
+                "SELECT booked_count FROM shuttles WHERE slot_time = '09:00 AM'"
+            ).fetchone()[0]
+        self.assertEqual(old_slot_count, 36)
+        self.assertEqual(custom_slot_count, 0)
+
+    def test_no_show_updates_reliability_once_and_checkin_is_authoritative(self) -> None:
+        self.client.post(
+            "/api/rsvp/confirm",
+            json={"userId": "S001", "direction": "toCampus"},
+        )
+        payload = {"userId": "S001", "direction": "toCampus"}
+        first = self.client.post("/api/checkin/noshow", json=payload)
+        second = self.client.post("/api/checkin/noshow", json=payload)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["reliabilityScore"], 88)
+        self.assertEqual(second.json()["reliabilityScore"], 88)
+        live = self.client.get(
+            "/api/shuttle/live/08:00%20AM",
+            params={"studentId": "S001", "direction": "toCampus"},
+        )
+        self.assertEqual(live.json()["boardingStatus"], "no_show")
+
+    def test_full_custom_slot_is_standby_and_cannot_board(self) -> None:
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            with connection:
+                connection.execute(
+                    "UPDATE shuttles SET booked_count = capacity "
+                    "WHERE slot_time = '07:40 AM'"
+                )
+
+        custom = self.client.post(
+            "/api/pass/custom",
+            json={
+                "userId": "S001",
+                "direction": "toCampus",
+                "newTime": "07:40 AM",
+            },
+        )
+        self.assertEqual(custom.status_code, 200)
+        self.assertEqual(custom.json()["seatStatus"], "full_standby")
+
+        tap = self.client.post(
+            "/api/checkin/tap",
+            json={"userId": "S001", "direction": "toCampus"},
+        )
+        self.assertEqual(tap.status_code, 409)
+
+    def test_admin_dispatch_is_idempotent_and_registration_is_pending(self) -> None:
+        initial = self.client.get("/api/admin/dashboard").json()
+        dispatch = self.client.post("/api/admin/dispatch")
+        self.assertEqual(dispatch.status_code, 200)
+        self.client.post("/api/admin/dispatch")
+
+        dashboard = self.client.get("/api/admin/dashboard").json()
+        self.assertEqual(
+            dashboard["kpis"]["totalSeats"],
+            initial["kpis"]["totalSeats"] + 40,
+        )
+        self.assertEqual(
+            sum(row["name"] == "Shuttle #04 Extra" for row in dashboard["fleetList"]),
+            1,
+        )
+
+        registered = self.client.post(
+            "/api/admin/students",
+            json={"id": "tp1234", "name": "  New Student  "},
+        )
+        self.assertEqual(registered.status_code, 200)
+        self.assertEqual(registered.json()["newStudent"]["portalStatus"], "pending")
+        self.assertEqual(
+            self.client.get("/api/schedule/TP1234").json()["Mon"]["earliest"],
+            None,
+        )
+        blocked_rsvp = self.client.post(
+            "/api/rsvp/confirm",
+            json={"userId": "TP1234", "direction": "toCampus"},
+        )
+        self.assertEqual(blocked_rsvp.status_code, 409)
+
+    def test_ai_slots_endpoint_returns_12_slots_with_peak_full_and_tight_capacity(self) -> None:
+        slots_resp = self.client.get(
+            "/api/shuttle/slots", params={"direction": "toCampus"}
+        )
+        self.assertEqual(slots_resp.status_code, 200)
+        slots = slots_resp.json()
+        self.assertEqual(len(slots), 12)
+        by_time = {item["slotTime"]: item for item in slots}
+        self.assertTrue(by_time["07:20 AM"]["isFull"])
+        self.assertEqual(by_time["07:40 AM"]["seatsLeft"], 2)
+        self.assertEqual(by_time["08:00 AM"]["seatsLeft"], 4)
+
+        standby = self.client.post(
+            "/api/pass/custom",
+            json={"userId": "S002", "direction": "toCampus", "newTime": "07:20 AM"},
+        )
+        self.assertEqual(standby.status_code, 200)
+        self.assertEqual(standby.json()["seatStatus"], "full_standby")
+        self.assertIn("predicted no-show rate", standby.json()["aiReason"])
+
+    def test_allocator_picks_latest_on_time_slot_for_1030_and_1000_classes(self) -> None:
+        slot_1030 = allocate_slot("10:30 AM", "toCampus", 92, 0, day="Tue")
+        self.assertEqual(slot_1030["assignedSlot"], "10:00 AM")
+
+        slot_1000 = allocate_slot("10:00 AM", "toCampus", 92, 0, day="Mon")
+        self.assertEqual(slot_1000["assignedSlot"], "09:20 AM")
+
+        slot_0830 = allocate_slot("08:30 AM", "toCampus", 98, 0, day="Mon")
+        self.assertEqual(slot_0830["assignedSlot"], "08:00 AM")
+
+        fallback_0830 = allocate_slot(
+            "08:30 AM", "toCampus", 98, 0, day="Mon", full_slots={"08:00 AM"}
+        )
+        self.assertEqual(fallback_0830["assignedSlot"], "07:40 AM")
+
+
+if __name__ == "__main__":
+    unittest.main()

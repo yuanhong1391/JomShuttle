@@ -9,8 +9,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  getTomorrowSchedule,
   getCheckInState,
-  resetCheckInDemo,
   simulateCardTap,
   simulateNoShow,
   type CheckInSimState,
@@ -37,14 +37,31 @@ export function CheckInPage({
   onGoToRsvp,
   onToast,
 }: CheckInPageProps) {
-  const [simState, setSimState] = useState<CheckInSimState>(() =>
-    getCheckInState(user.id)
-  );
+  const [simState, setSimState] = useState<CheckInSimState>({
+    shuttleCode: 'Shuttle',
+    seatsFilled: 0,
+    seatsTotal: 40,
+    standbyReleased: 0,
+    studentStatus: 'reserved',
+  });
   const [isBusy, setIsBusy] = useState(false);
+  const slot = activePass.assignedSlot || getTomorrowSchedule(user).earliestClass;
 
   useEffect(() => {
-    setSimState(getCheckInState(user.id));
-  }, [user.id, activePass.status, activePass.boardingStatus]);
+    let active = true;
+    void getCheckInState(user.id, direction, slot)
+      .then((state) => {
+        if (active) setSimState(state);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          onToast(error instanceof Error ? error.message : 'Unable to load shuttle status.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.id, direction, slot, activePass.status, activePass.boardingStatus, onToast]);
 
   const hasActivePass = activePass.status === 'confirmed';
   const boardingStatus = hasActivePass ? activePass.boardingStatus : 'reserved';
@@ -62,6 +79,8 @@ export function CheckInPage({
       setSimState(checkIn);
       onSyncState(updatedUser, updatedRsvp);
       onToast('Verified ✓ · Boarding confirmed (+1 Reliability Score)');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Unable to confirm boarding.');
     } finally {
       setIsBusy(false);
     }
@@ -71,26 +90,29 @@ export function CheckInPage({
     if (isBusy || !hasActivePass) return;
     setIsBusy(true);
     try {
-      const { checkIn, updatedUser, updatedRsvp } = await simulateNoShow(
+      const { checkIn, updatedUser, updatedRsvp, warningMsg } = await simulateNoShow(
         user,
         direction
       );
       setSimState(checkIn);
       onSyncState(updatedUser, updatedRsvp);
-      onToast('No-Show recorded · Reliability Score -10');
+      onToast(warningMsg ?? 'No-Show recorded · Reliability Score -10');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Unable to record no-show.');
     } finally {
       setIsBusy(false);
     }
   }
 
-  function handleResetDemo() {
-    const { checkIn, updatedUser, updatedRsvp } = resetCheckInDemo(
-      user,
-      direction
-    );
-    setSimState(checkIn);
-    onSyncState(updatedUser, updatedRsvp);
-    onToast('Boarding simulator reset');
+  async function handleRefresh() {
+    setIsBusy(true);
+    try {
+      setSimState(await getCheckInState(user.id, direction, slot));
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : 'Unable to refresh shuttle status.');
+    } finally {
+      setIsBusy(false);
+    }
   }
 
   const fillPercent = Math.min(
@@ -99,7 +121,7 @@ export function CheckInPage({
   );
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+    <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top: Live Bus Capacity Card */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shrink-0">
         {/* Card Header Row */}
@@ -131,11 +153,12 @@ export function CheckInPage({
 
           <button
             type="button"
-            onClick={handleResetDemo}
+            disabled={isBusy}
+            onClick={() => void handleRefresh()}
             className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 hover:text-slate-700 transition cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
-            <span>Reset Demo</span>
+            <span>Refresh status</span>
           </button>
         </div>
 
@@ -167,7 +190,7 @@ export function CheckInPage({
           ) : isBoarded ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
               <CheckCircle2 className="w-3 h-3" />
-              Boarded &check;
+              Boarded ✓
             </span>
           ) : isNoShow ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-[11px] font-semibold text-rose-700">
@@ -215,7 +238,7 @@ export function CheckInPage({
                   strokeWidth={1.9}
                 />
                 <p className="text-sm font-semibold text-emerald-900">
-                  Verified &check; &middot; Seat Confirmed
+                  Verified ✓ &middot; Seat Confirmed
                 </p>
                 <p className="text-[11px] text-emerald-700">
                   NFC tap logged &middot; Reliability Score updated to{' '}

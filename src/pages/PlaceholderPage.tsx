@@ -8,7 +8,7 @@ interface PlaceholderPageProps {
 
 export function PlaceholderPage({ user, onLogout }: PlaceholderPageProps) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden">
+    <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-6">
       <div className="w-full bg-white rounded-2xl border border-slate-200/80 p-6 text-center">
         <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
           <CheckCircle2 className="w-5 h-5" />

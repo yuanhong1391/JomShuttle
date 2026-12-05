@@ -77,7 +77,7 @@ export function RsvpPage({
   const busy = isCalculating || isSkipping;
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+    <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top Bar: Title + Direction Segmented Toggle */}
       <div className="space-y-3 shrink-0">
         <div className="flex items-center justify-between">
