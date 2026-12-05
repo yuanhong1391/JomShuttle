@@ -22,6 +22,11 @@ DATABASE_PATH = Path(
 SEED_USERS = (
     ("S001", "Aiman Hakim", "student", 98, "synced", 0),
     ("S002", "Mei Ling Tan", "student", 92, "synced", 0),
+    ("S003", "Nurul Izzah Azman", "student", 99, "synced", 0),
+    ("S004", "Kavitha Subramaniam", "student", 95, "synced", 0),
+    ("S005", "Jason Lim Wei Jie", "student", 82, "synced", 1),
+    ("S006", "Muhammad Danial Haikal", "student", 64, "synced", 3),
+    ("S007", "Priya Nair", "student", 100, "pending", 0),
     ("ADMIN01", "University Transport Admin", "admin", 100, "synced", 0),
 )
 SEED_SCHEDULES = {
@@ -38,6 +43,34 @@ SEED_SCHEDULES = {
         "Wed": ("10:00 AM", "02:30 PM"),
         "Thu": ("11:00 AM", "04:30 PM"),
         "Fri": ("10:00 AM", "01:30 PM"),
+    },
+    "S003": {
+        "Mon": ("08:30 AM", "04:30 PM"),
+        "Tue": ("09:00 AM", "04:00 PM"),
+        "Wed": ("08:30 AM", "03:30 PM"),
+        "Thu": ("09:00 AM", "05:00 PM"),
+        "Fri": ("08:30 AM", "12:30 PM"),
+    },
+    "S004": {
+        "Mon": ("09:00 AM", "05:00 PM"),
+        "Tue": ("09:30 AM", "04:30 PM"),
+        "Wed": ("09:00 AM", "04:00 PM"),
+        "Thu": ("10:00 AM", "05:00 PM"),
+        "Fri": ("09:00 AM", "01:00 PM"),
+    },
+    "S005": {
+        "Mon": ("10:00 AM", "04:00 PM"),
+        "Tue": ("10:30 AM", "04:30 PM"),
+        "Wed": ("10:00 AM", "03:00 PM"),
+        "Thu": ("10:30 AM", "04:00 PM"),
+        "Fri": ("10:00 AM", "01:30 PM"),
+    },
+    "S006": {
+        "Mon": ("08:30 AM", "03:30 PM"),
+        "Tue": ("08:30 AM", "04:00 PM"),
+        "Wed": ("09:00 AM", "03:00 PM"),
+        "Thu": ("08:30 AM", "04:30 PM"),
+        "Fri": ("08:30 AM", "01:00 PM"),
     },
 }
 
