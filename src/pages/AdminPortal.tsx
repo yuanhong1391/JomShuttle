@@ -11,8 +11,9 @@ import {
 import {
   approveExtraShuttleDispatch,
   getAllStudents,
-  getExtraShuttleDispatched,
+  getAdminDashboard,
   registerStudent,
+  type AdminDashboard,
   type User,
 } from '../services/api';
 
@@ -23,40 +24,39 @@ interface AdminPortalProps {
 
 type AdminTab = 'dashboard' | 'register';
 
-const FLEET_ROWS = [
-  {
-    code: 'Shuttle #01',
-    slot: '07:30 AM',
-    occupancy: '40 / 40',
-    status: 'Full' as const,
-  },
-  {
-    code: 'Shuttle #02',
-    slot: '07:40 AM',
-    occupancy: '38 / 40',
-    status: 'Boarding' as const,
-  },
-  {
-    code: 'Shuttle #03',
-    slot: '08:00 AM',
-    occupancy: '31 / 40',
-    status: 'Scheduled' as const,
-  },
-];
-
 export function AdminPortal({ onLogout }: AdminPortalProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
-  const [isExtraDispatched, setIsExtraDispatched] = useState<boolean>(() =>
-    getExtraShuttleDispatched()
-  );
+  const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Register Student state
-  const [students, setStudents] = useState<User[]>(() => getAllStudents());
+  const [students, setStudents] = useState<User[]>([]);
   const [studentId, setStudentId] = useState('');
   const [fullName, setFullName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
+  const isExtraDispatched = dashboard?.dispatched ?? false;
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getAdminDashboard(), getAllStudents()])
+      .then(([adminDashboard, registeredStudents]) => {
+        if (active) {
+          setDashboard(adminDashboard);
+          setStudents(registeredStudents);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setToastMessage(
+            error instanceof Error ? error.message : 'Unable to load admin data.'
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -68,11 +68,15 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
 
   async function handleApproveExtraShuttle() {
     if (isExtraDispatched) return;
-    await approveExtraShuttleDispatch();
-    setIsExtraDispatched(true);
-    setToastMessage(
-      'Extra shuttle dispatched for 08:00 AM tomorrow (+40 seats).'
-    );
+    try {
+      await approveExtraShuttleDispatch();
+      setDashboard(await getAdminDashboard());
+      setToastMessage('Extra shuttle dispatched for 08:00 AM tomorrow (+40 seats).');
+    } catch (error) {
+      setToastMessage(
+        error instanceof Error ? error.message : 'Unable to dispatch extra shuttle.'
+      );
+    }
   }
 
   async function handleRegisterSubmit(e: FormEvent<HTMLFormElement>) {
@@ -84,7 +88,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
         id: studentId,
         name: fullName,
       });
-      setStudents(getAllStudents());
+      setStudents(await getAllStudents());
       setStudentId('');
       setFullName('');
       setToastMessage(
@@ -100,8 +104,8 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
   }
 
   return (
-    <div className="h-dvh w-full overflow-y-auto md:overflow-hidden bg-slate-100">
-      <div className="relative max-w-5xl mx-auto w-full min-h-dvh md:h-dvh md:overflow-hidden flex flex-col bg-slate-50 border-x border-slate-200/60">
+    <div className="h-dvh w-full overflow-y-auto bg-slate-100">
+      <div className="relative max-w-5xl mx-auto w-full min-h-dvh flex flex-col bg-slate-50 border-x border-slate-200/60">
         {/* Top Toast Banner */}
         {toastMessage && (
           <div
@@ -181,9 +185,9 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
         </header>
 
         {/* Main Content (Scrolls on mobile, strictly zero-scroll on md+) */}
-        <main className="flex-1 md:overflow-hidden p-4 md:p-6 flex flex-col">
+        <main className="flex-1 p-4 md:p-6 flex flex-col">
           {activeTab === 'dashboard' ? (
-            <div className="flex-1 md:overflow-hidden flex flex-col md:justify-between gap-4 md:gap-5">
+            <div className="flex-1 flex flex-col md:justify-between gap-4 md:gap-5">
               {/* Row 1: 3 Responsive KPI Cards */}
               <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 shrink-0">
                 <div className="bg-white rounded-2xl border border-slate-200/80 p-4 md:p-5">
@@ -191,7 +195,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                     Seat Utilization Rate
                   </p>
                   <p className="text-2xl md:text-3xl font-semibold tracking-tight text-slate-900 mt-1.5 tabular-nums">
-                    94.2%
+                    {dashboard?.kpis.seatUtilizationRate ?? 0}%
                   </p>
                   <p className="text-xs text-emerald-700 font-medium mt-1">
                     +18% vs static schedule
@@ -203,7 +207,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                     Predicted No-Show Rate
                   </p>
                   <p className="text-2xl md:text-3xl font-semibold tracking-tight text-slate-900 mt-1.5 tabular-nums">
-                    11.8%
+                    {dashboard?.kpis.predictedNoShowRate ?? 0}%
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
                     AI overbooking buffer active
@@ -219,7 +223,9 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                       isExtraDispatched ? 'text-emerald-700' : 'text-amber-700'
                     }`}
                   >
-                    {isExtraDispatched ? '0 Seats' : '-28 Seats'}
+                    {dashboard?.kpis.peakShortfall
+                      ? `-${dashboard.kpis.peakShortfall} Seats`
+                      : '0 Seats'}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
                     {isExtraDispatched
@@ -263,12 +269,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                       </span>
                     </div>
                     <p className="text-sm font-medium text-slate-900 mt-1 leading-relaxed">
-                      AI Recommendation: Deploy 1 extra shuttle at{' '}
-                      <span className="font-semibold tabular-nums">
-                        08:00 AM
-                      </span>{' '}
-                      tomorrow to absorb 28 overflow commuters and reduce
-                      carpool spillover.
+                        {dashboard?.aiRecommendation ?? 'Loading dispatch recommendation...'}
                     </p>
                   </div>
                 </div>
@@ -316,16 +317,16 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {FLEET_ROWS.map((row) => (
-                        <tr key={row.code} className="hover:bg-slate-50/70">
+                      {(dashboard?.fleetList ?? []).map((row) => (
+                        <tr key={row.name} className="hover:bg-slate-50/70">
                           <td className="py-3 px-4 md:px-5 font-semibold text-slate-900 whitespace-nowrap">
-                            {row.code}
+                            {row.name}
                           </td>
                           <td className="py-3 px-4 md:px-5 text-slate-600 tabular-nums whitespace-nowrap">
                             {row.slot}
                           </td>
                           <td className="py-3 px-4 md:px-5 text-slate-700 font-medium tabular-nums whitespace-nowrap">
-                            {row.occupancy}
+                            {row.occupied} / {row.capacity}
                           </td>
                           <td className="py-3 px-4 md:px-5 text-right whitespace-nowrap">
                             <span
@@ -349,9 +350,9 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
             </div>
           ) : (
             /* Tab 2: Register Student (1-col on mobile, 2-col split on desktop) */
-            <div className="flex-1 md:overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Left / Top Panel: Form Card */}
-              <section className="bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 flex flex-col justify-between md:overflow-hidden">
+              <section className="bg-white rounded-2xl border border-slate-200/80 p-5 md:p-6 flex flex-col justify-between">
                 <div>
                   <div className="flex items-start gap-3 mb-5">
                     <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
@@ -437,7 +438,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
               </section>
 
               {/* Right / Bottom Panel: Registered Students List Card */}
-              <section className="bg-white rounded-2xl border border-slate-200/80 flex flex-col overflow-hidden">
+              <section className="bg-white rounded-2xl border border-slate-200/80 flex flex-col">
                 <div className="px-4 md:px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
@@ -452,7 +453,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                   </span>
                 </div>
 
-                <div className="flex-1 overflow-x-auto md:overflow-y-auto">
+                <div className="overflow-x-auto">
                   <table className="w-full min-w-[340px] text-left border-collapse">
                     <thead className="sticky top-0 bg-white">
                       <tr className="border-b border-slate-100 text-[11px] font-medium uppercase tracking-wider text-slate-400">

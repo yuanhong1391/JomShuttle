@@ -38,7 +38,7 @@ export function CarpoolPage({
   }
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+    <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top Bar + Context Note */}
       <div className="space-y-3 shrink-0">
         <div className="flex items-center justify-between gap-2">

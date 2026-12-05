@@ -1,5 +1,8 @@
 # Dependencies
 node_modules/
+backend/jomshuttle.sqlite3
+backend/__pycache__/
+backend/.venv//
 
 # Build output
 dist/

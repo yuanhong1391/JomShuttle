@@ -59,7 +59,7 @@ export function HomePage({
 
   if (isPendingSync) {
     return (
-      <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+      <div className="flex-1 flex flex-col justify-between px-5 py-3">
         <div className="my-auto space-y-3.5">
           {/* Pending Sync Minimal Card */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-3.5">
@@ -132,7 +132,7 @@ export function HomePage({
   }
 
   return (
-    <div className="flex-1 overflow-hidden flex flex-col justify-between px-5 py-3">
+    <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top & Middle Section: Weekday Selector + Hero Schedule Card + RSVP Banner */}
       <div className="space-y-3.5">
         {/* Weekday Selector */}
