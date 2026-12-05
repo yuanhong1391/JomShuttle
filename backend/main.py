@@ -1015,6 +1015,48 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 "warningMsg": warning,
             }
 
+    @app.post("/api/checkin/reset")
+    def reset_check_in_demo(payload: CheckInInput, request: Request) -> dict[str, object]:
+        service_date = _next_service_date()
+        base_users = {row[0]: (row[3], row[5]) for row in SEED_USERS}
+        with database(request.app.state.database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            user = _get_user(connection, payload.userId)
+            reservation = connection.execute(
+                """
+                SELECT * FROM reservations
+                WHERE student_id = ? AND direction = ? AND service_date = ?
+                """,
+                (user["id"], payload.direction, service_date.isoformat()),
+            ).fetchone()
+            if reservation is not None and reservation["boarding_status"] in ("boarded", "no_show"):
+                if reservation["seat_status"] != "full_standby":
+                    if reservation["boarding_status"] == "boarded":
+                        connection.execute(
+                            "UPDATE shuttles SET boarded_count = MAX(0, boarded_count - 1) WHERE id = ?",
+                            (reservation["shuttle_id"],),
+                        )
+                    elif reservation["boarding_status"] == "no_show":
+                        connection.execute(
+                            "UPDATE shuttles SET booked_count = MIN(capacity, booked_count + 1), "
+                            "standby_released_count = MAX(0, standby_released_count - 1) WHERE id = ?",
+                            (reservation["shuttle_id"],),
+                        )
+                connection.execute(
+                    "UPDATE reservations SET boarding_status = 'reserved' WHERE id = ?",
+                    (reservation["id"],),
+                )
+            base_score, base_no_shows = base_users.get(user["id"], (100, 0))
+            connection.execute(
+                "UPDATE users SET reliability_score = ?, no_show_count = ? WHERE id = ?",
+                (base_score, base_no_shows, user["id"]),
+            )
+            updated_user = _get_user(connection, user["id"])
+            return {
+                "boardingStatus": "reserved",
+                "reliabilityScore": updated_user["reliability_score"],
+            }
+
     @app.get("/api/admin/dashboard")
     def admin_dashboard(request: Request, rain: bool = False) -> dict[str, object]:
         service_date = _next_service_date()

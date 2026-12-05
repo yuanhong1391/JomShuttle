@@ -601,6 +601,24 @@ export async function simulateNoShow(
   return { checkIn, updatedUser, updatedRsvp, warningMsg: result.warningMsg };
 }
 
+export async function resetCheckInDemo(
+  user: User,
+  direction: RideDirection
+): Promise<CheckInResult> {
+  const pass = getRsvpState(user)[direction];
+  const result = await apiRequest<{ reliabilityScore: number }>(
+    '/api/checkin/reset',
+    jsonRequest({ userId: user.id, direction })
+  );
+  const updatedUser = { ...user, reliabilityScore: result.reliabilityScore };
+  persistUser(updatedUser);
+  const [checkIn, updatedRsvp] = await Promise.all([
+    getCheckInState(user.id, direction, pass.assignedSlot),
+    fetchRsvpState(user.id),
+  ]);
+  return { checkIn, updatedUser, updatedRsvp };
+}
+
 export function getStoredUser(): User | null {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return null;

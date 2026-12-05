@@ -9,9 +9,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  fetchRsvpState,
   getTomorrowSchedule,
   getCheckInState,
+  resetCheckInDemo,
   simulateCardTap,
   simulateNoShow,
   type CheckInSimState,
@@ -105,19 +105,21 @@ export function CheckInPage({
     }
   }
 
-  async function handleRefresh() {
+  async function handleResetDemo() {
     if (isBusy) return;
     setIsBusy(true);
     try {
-      const [latestCheckIn, latestRsvp] = await Promise.all([
-        getCheckInState(user.id, direction, slot),
-        fetchRsvpState(user.id),
-      ]);
-      setSimState(latestCheckIn);
-      onSyncState(user, latestRsvp);
-      onToast('Live shuttle status refreshed');
+      const { checkIn, updatedUser, updatedRsvp } = await resetCheckInDemo(
+        user,
+        direction
+      );
+      setSimState(checkIn);
+      onSyncState(updatedUser, updatedRsvp);
+      onToast('Boarding demo reset to Reserved');
     } catch (error) {
-      onToast(error instanceof Error ? error.message : 'Unable to refresh shuttle status.');
+      onToast(
+        error instanceof Error ? error.message : 'Unable to reset boarding status.'
+      );
     } finally {
       setIsBusy(false);
     }
@@ -162,11 +164,11 @@ export function CheckInPage({
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => void handleRefresh()}
+            onClick={() => void handleResetDemo()}
             className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-slate-100 text-[10px] font-medium text-slate-500 hover:text-slate-800 disabled:opacity-50 transition cursor-pointer"
           >
             <RotateCcw className={`w-3 h-3 ${isBusy ? 'animate-spin' : ''}`} />
-            <span>{isBusy ? 'Refreshing...' : 'Refresh status'}</span>
+            <span>{isBusy ? 'Resetting...' : 'Reset Demo'}</span>
           </button>
         </div>
 
