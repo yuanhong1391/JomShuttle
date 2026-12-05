@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from backend.allocator import allocate_slot
 from backend.main import create_app
 
 
@@ -177,6 +178,17 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(standby.status_code, 200)
         self.assertEqual(standby.json()["seatStatus"], "full_standby")
         self.assertIn("predicted no-show rate", standby.json()["aiReason"])
+
+    def test_allocator_picks_latest_on_time_slot_for_1030_and_1000_classes(self) -> None:
+        slot_1030 = allocate_slot("10:30 AM", "toCampus", 92, 0, day="Tue")
+        self.assertIn(slot_1030["assignedSlot"], ("09:20 AM", "09:40 AM"))
+        self.assertEqual(slot_1030["assignedSlot"], "09:40 AM")
+
+        slot_1000 = allocate_slot("10:00 AM", "toCampus", 92, 0, day="Mon")
+        self.assertEqual(slot_1000["assignedSlot"], "09:20 AM")
+
+        slot_0830 = allocate_slot("08:30 AM", "toCampus", 98, 0, day="Mon")
+        self.assertEqual(slot_0830["assignedSlot"], "07:40 AM")
 
 
 if __name__ == "__main__":
