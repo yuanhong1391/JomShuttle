@@ -81,7 +81,8 @@ class BackendApiTests(unittest.TestCase):
             custom_slot_count = connection.execute(
                 "SELECT booked_count FROM shuttles WHERE slot_time = '09:00 AM'"
             ).fetchone()[0]
-        self.assertEqual(old_slot_count, 36)
+        # S008 was Standby #1 on 08:00 AM and gets auto-promoted when S001 switches slots
+        self.assertEqual(old_slot_count, 40)
         self.assertEqual(custom_slot_count, 0)
 
     def test_no_show_updates_reliability_once_and_checkin_is_authoritative(self) -> None:
@@ -169,7 +170,8 @@ class BackendApiTests(unittest.TestCase):
         by_time = {item["slotTime"]: item for item in slots}
         self.assertTrue(by_time["07:20 AM"]["isFull"])
         self.assertEqual(by_time["07:40 AM"]["seatsLeft"], 2)
-        self.assertEqual(by_time["08:00 AM"]["seatsLeft"], 4)
+        self.assertTrue(by_time["08:00 AM"]["isFull"])
+        self.assertEqual(by_time["08:00 AM"]["seatsLeft"], 0)
 
         standby = self.client.post(
             "/api/pass/custom",
@@ -195,8 +197,8 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(fallback_0830["assignedSlot"], "07:40 AM")
 
     def test_rain_toggle_changes_predictions_and_admin_ai_metrics(self) -> None:
-        dry_pass = self.client.get("/api/pass/S001", params={"rain": "false"}).json()["toCampus"]
-        rain_pass = self.client.get("/api/pass/S001", params={"rain": "true"}).json()["toCampus"]
+        dry_pass = self.client.get("/api/pass/S002", params={"rain": "false"}).json()["toCampus"]
+        rain_pass = self.client.get("/api/pass/S002", params={"rain": "true"}).json()["toCampus"]
         self.assertNotEqual(dry_pass["predictedBoardingTime"], rain_pass["predictedBoardingTime"])
         self.assertIn("Rainy peak", rain_pass["aiReason"])
         self.assertNotEqual(dry_pass["aiReason"], rain_pass["aiReason"])
@@ -260,7 +262,12 @@ class BackendApiTests(unittest.TestCase):
             booked = connection.execute(
                 "SELECT booked_count FROM shuttles WHERE slot_time = '08:00 AM'"
             ).fetchone()[0]
-        self.assertEqual(booked, 36)
+        # S008 (Standby #1 on 08:00 AM) auto-promoted when S001 joined Grab Split
+        self.assertEqual(booked, 40)
+        s008_pass = self.client.get("/api/pass/S008").json()["toCampus"]
+        self.assertEqual(s008_pass["status"], "confirmed")
+        self.assertNotEqual(s008_pass["seatStatus"], "full_standby")
+        self.assertTrue(s008_pass["promotedFromStandby"])
 
         # Creating a new split works cleanly
         created = self.client.post(

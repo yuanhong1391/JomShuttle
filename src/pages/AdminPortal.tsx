@@ -88,7 +88,7 @@ export function AdminPortal({
 
   async function handleFastForwardDeparture() {
     try {
-      const res = await fastForwardDeparture('07:20 AM', 'toCampus');
+      const res = await fastForwardDeparture('08:00 AM', 'toCampus');
       setDashboard(await getAdminDashboard(isRainy));
       setToastMessage(
         `${res.departedSlot} departed full · ${res.promotedCount} standby rider(s) upgraded to ${res.nextSlot} Priority`

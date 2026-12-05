@@ -33,6 +33,7 @@ SEED_USERS = (
     ("S005", "Jason Lim Wei Jie", "student", 82, "synced", 1),
     ("S006", "Muhammad Danial Haikal", "student", 64, "synced", 3),
     ("S007", "Priya Nair", "student", 100, "pending", 0),
+    ("S008", "Farah Nadia", "student", 96, "synced", 0),
     ("ADMIN01", "University Transport Admin", "admin", 100, "synced", 0),
 )
 SEED_SCHEDULES = {
@@ -75,6 +76,13 @@ SEED_SCHEDULES = {
         "Mon": ("08:30 AM", "03:30 PM"),
         "Tue": ("08:30 AM", "04:00 PM"),
         "Wed": ("09:00 AM", "03:00 PM"),
+        "Thu": ("08:30 AM", "04:30 PM"),
+        "Fri": ("08:30 AM", "01:00 PM"),
+    },
+    "S008": {
+        "Mon": ("08:30 AM", "04:30 PM"),
+        "Tue": ("08:30 AM", "04:30 PM"),
+        "Wed": ("08:30 AM", "04:30 PM"),
         "Thu": ("08:30 AM", "04:30 PM"),
         "Fri": ("08:30 AM", "01:00 PM"),
     },
@@ -269,7 +277,7 @@ def _seed(connection: sqlite3.Connection) -> None:
     seed_fleet = (
         ("Shuttle #01", "toCampus", "07:20 AM", 40, 40, 40, "Full"),
         ("Shuttle #02", "toCampus", "07:40 AM", 40, 38, 38, "Boarding"),
-        ("Shuttle #03", "toCampus", "08:00 AM", 40, 36, 0, "Scheduled"),
+        ("Shuttle #03", "toCampus", "08:00 AM", 40, 40, 0, "Full"),
         ("Shuttle #05", "returnHome", "04:40 PM", 40, 0, 0, "Scheduled"),
     )
     for name, direction, slot, capacity, booked, boarded, status in seed_fleet:
@@ -290,6 +298,59 @@ def _seed(connection: sqlite3.Connection) -> None:
                 """,
                 (name, direction, slot, service_date, capacity, booked, boarded, status),
             )
+
+    existing_reservations = connection.execute(
+        "SELECT COUNT(*) AS count FROM reservations WHERE service_date = ?",
+        (service_date,),
+    ).fetchone()["count"]
+    if existing_reservations == 0:
+        shuttle_0800 = connection.execute(
+            """
+            SELECT id FROM shuttles
+            WHERE service_date = ? AND direction = 'toCampus' AND slot_time = '08:00 AM'
+            LIMIT 1
+            """,
+            (service_date,),
+        ).fetchone()
+        shuttle_0800_id = shuttle_0800["id"] if shuttle_0800 is not None else None
+        connection.executemany(
+            """
+            INSERT OR IGNORE INTO reservations (
+                student_id, direction, service_date, booking_type,
+                assigned_slot, predicted_boarding_time, seat_status,
+                boarding_status, ai_reason, shuttle_id, promoted_from_standby
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                (
+                    "S001",
+                    "toCampus",
+                    service_date,
+                    "synced",
+                    "08:00 AM",
+                    "08:05 AM",
+                    "priority",
+                    "reserved",
+                    "Priority seat allocated for your 08:30 AM class on the 08:00 AM shuttle.",
+                    shuttle_0800_id,
+                    0,
+                ),
+                (
+                    "S008",
+                    "toCampus",
+                    service_date,
+                    "custom",
+                    "08:00 AM",
+                    "08:05 AM",
+                    "full_standby",
+                    "reserved",
+                    "Early campus ride requested — 08:00 AM shuttle is full (40/40). You are Standby #1 and will auto-upgrade if a seat frees up.",
+                    shuttle_0800_id,
+                    0,
+                ),
+            ),
+        )
 
     existing_splits = connection.execute(
         "SELECT COUNT(*) AS count FROM carpool_splits"
