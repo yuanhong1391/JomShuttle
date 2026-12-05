@@ -6,6 +6,7 @@ import sqlite3
 from typing import Generator, Literal
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from .allocator import allocate_slot
@@ -499,6 +500,13 @@ def _fleet_list(connection: sqlite3.Connection, service_date: date) -> list[dict
 
 def create_app(database_path: Path | str | None = None) -> FastAPI:
     app = FastAPI(title="JomShuttle API", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.database_path = Path(database_path) if database_path else DATABASE_PATH
     with database(app.state.database_path) as connection:
         _schema(connection)
