@@ -1,34 +1,46 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, LogOut, ShieldCheck } from 'lucide-react';
-import type { User } from '../services/api';
+import {
+  bookCustomOrReschedulePass,
+  confirmRsvp,
+  getRsvpState,
+  releaseSeat,
+  skipRsvp,
+  toggleSeatFullDemo,
+  type RideDirection,
+  type User,
+  type UserRsvpBundle,
+} from '../services/api';
 import { BottomNav, type StudentTab } from './BottomNav';
 import { CustomRideModal } from './CustomRideModal';
 import { HomePage } from '../pages/HomePage';
+import { RsvpPage } from '../pages/RsvpPage';
+import { PassPage } from '../pages/PassPage';
+import { CheckInPage } from '../pages/CheckInPage';
 
 interface StudentLayoutProps {
   user: User;
+  onUserUpdate: (updatedUser: User) => void;
   onLogout: () => void;
 }
 
-const TAB_PLACEHOLDERS: Record<Exclude<StudentTab, 'home'>, { title: string; subtitle: string }> = {
-  rsvp: {
-    title: 'RSVP View — Coming in Round 3',
-    subtitle: 'Confirm tomorrow’s morning and return shuttle seats here.',
-  },
-  pass: {
-    title: 'Shuttle Pass — Coming in Round 4',
-    subtitle: 'Your allocated boarding pass and seat status will appear here.',
-  },
-  checkin: {
-    title: 'Check-In — Coming in Round 4',
-    subtitle: 'Scan the shuttle QR code upon boarding.',
-  },
-};
-
-export function StudentLayout({ user, onLogout }: StudentLayoutProps) {
+export function StudentLayout({
+  user,
+  onUserUpdate,
+  onLogout,
+}: StudentLayoutProps) {
   const [activeTab, setActiveTab] = useState<StudentTab>('home');
+  const [activeDirection, setActiveDirection] =
+    useState<RideDirection>('toCampus');
+  const [rsvpBundle, setRsvpBundle] = useState<UserRsvpBundle>(() =>
+    getRsvpState(user)
+  );
   const [isCustomRideOpen, setIsCustomRideOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRsvpBundle(getRsvpState(user));
+  }, [user.id]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -41,6 +53,46 @@ export function StudentLayout({ user, onLogout }: StudentLayoutProps) {
   function handleCustomRideSuccess(message: string) {
     setIsCustomRideOpen(false);
     setToastMessage(message);
+  }
+
+  async function handleConfirmRsvp(direction: RideDirection) {
+    const updated = await confirmRsvp(user, direction);
+    setRsvpBundle(updated);
+    setActiveDirection(direction);
+    setActiveTab('pass');
+  }
+
+  async function handleSkipRsvp(direction: RideDirection) {
+    const updated = await skipRsvp(user, direction);
+    setRsvpBundle(updated);
+    setToastMessage("Skipped tomorrow's shuttle. You can re-confirm anytime.");
+  }
+
+  async function handleReleaseSeat(direction: RideDirection) {
+    const updated = await releaseSeat(user, direction);
+    setRsvpBundle(updated);
+    setToastMessage(
+      'Seat released. No score penalty — reassigned to standby.'
+    );
+  }
+
+  async function handleCustomOrRescheduleSeat(
+    direction: RideDirection,
+    newTime12h: string
+  ) {
+    const updated = await bookCustomOrReschedulePass(user, direction, newTime12h);
+    setRsvpBundle(updated);
+    setActiveDirection(direction);
+  }
+
+  function handleToggleDemoFull(direction: RideDirection) {
+    const updated = toggleSeatFullDemo(user, direction);
+    setRsvpBundle(updated);
+  }
+
+  function handleCheckInSync(updatedUser: User, updatedRsvp: UserRsvpBundle) {
+    onUserUpdate(updatedUser);
+    setRsvpBundle(updatedRsvp);
   }
 
   return (
@@ -66,7 +118,7 @@ export function StudentLayout({ user, onLogout }: StudentLayoutProps) {
           {typeof user.reliabilityScore === 'number' && (
             <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-medium text-slate-700">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Score: {user.reliabilityScore}</span>
+              <span className="tabular-nums">Score: {user.reliabilityScore}</span>
             </span>
           )}
         </div>
@@ -84,33 +136,77 @@ export function StudentLayout({ user, onLogout }: StudentLayoutProps) {
 
       {/* Main Content Area (Strictly Zero Scroll) */}
       <main className="flex-1 overflow-hidden flex flex-col">
-        {activeTab === 'home' ? (
+        {activeTab === 'home' && (
           <HomePage
             user={user}
+            toCampusRsvp={rsvpBundle.toCampus}
             onGoToRsvp={() => setActiveTab('rsvp')}
+            onGoToPass={() => {
+              setActiveDirection('toCampus');
+              setActiveTab('pass');
+            }}
             onOpenCustomRide={() => setIsCustomRideOpen(true)}
           />
-        ) : (
-          <div className="flex-1 flex items-center justify-center px-5 overflow-hidden">
-            <div className="w-full bg-white rounded-2xl border border-slate-200/80 p-6 text-center">
-              <p className="text-sm font-semibold text-slate-900">
-                {TAB_PLACEHOLDERS[activeTab].title}
-              </p>
-              <p className="text-xs text-slate-400 mt-1.5">
-                {TAB_PLACEHOLDERS[activeTab].subtitle}
-              </p>
-            </div>
-          </div>
+        )}
+
+        {activeTab === 'rsvp' && (
+          <RsvpPage
+            user={user}
+            direction={activeDirection}
+            onDirectionChange={setActiveDirection}
+            rsvpState={rsvpBundle[activeDirection]}
+            onConfirm={handleConfirmRsvp}
+            onSkip={handleSkipRsvp}
+            onReleaseSeat={handleReleaseSeat}
+            onGoToPass={() => setActiveTab('pass')}
+            onOpenCustomRide={() => setIsCustomRideOpen(true)}
+          />
+        )}
+
+        {activeTab === 'pass' && (
+          <PassPage
+            user={user}
+            direction={activeDirection}
+            onDirectionChange={setActiveDirection}
+            passState={rsvpBundle[activeDirection]}
+            onGoToRsvp={() => setActiveTab('rsvp')}
+            onReleaseSeat={handleReleaseSeat}
+            onRescheduleSeat={handleCustomOrRescheduleSeat}
+            onToggleDemoFull={handleToggleDemoFull}
+            onToast={setToastMessage}
+          />
+        )}
+
+        {activeTab === 'checkin' && (
+          <CheckInPage
+            user={user}
+            direction={activeDirection}
+            activePass={rsvpBundle[activeDirection]}
+            onSyncState={handleCheckInSync}
+            onGoToRsvp={() => setActiveTab('rsvp')}
+            onToast={setToastMessage}
+          />
         )}
       </main>
 
       {/* Pinned 4-Tab Bottom Navigation */}
       <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
-      {/* Centered Custom / Early Ride Modal */}
+      {/* Centered Custom Ride Modal */}
       {isCustomRideOpen && (
         <CustomRideModal
           userId={user.id}
+          activePassSlots={{
+            to_campus:
+              rsvpBundle.toCampus.status === 'confirmed'
+                ? rsvpBundle.toCampus.assignedSlot
+                : null,
+            return_home:
+              rsvpBundle.returnHome.status === 'confirmed'
+                ? rsvpBundle.returnHome.assignedSlot
+                : null,
+          }}
+          onReplacePass={handleCustomOrRescheduleSeat}
           onClose={() => setIsCustomRideOpen(false)}
           onSuccess={handleCustomRideSuccess}
         />

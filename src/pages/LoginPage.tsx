@@ -1,5 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { BusFront, ArrowRight, AlertCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  BusFront,
+  Clock,
+  Mail,
+  MapPin,
+  X,
+} from 'lucide-react';
 import { loginUser, type User } from '../services/api';
 
 interface LoginPageProps {
@@ -17,6 +25,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isContactOpen, setIsContactOpen] = useState(false);
 
   async function handleLogin(idToUse: string, pwdToUse?: string) {
     setError(null);
@@ -119,9 +128,16 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </form>
         </section>
 
-        {/* Subtle Footer Note */}
+        {/* Interactive Contact Admin Note */}
         <p className="text-xs text-slate-400 mt-4 text-center">
-          New student? Contact Admin.
+          New student?{' '}
+          <button
+            type="button"
+            onClick={() => setIsContactOpen(true)}
+            className="font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2 transition cursor-pointer"
+          >
+            Contact Admin.
+          </button>
         </p>
       </main>
 
@@ -144,6 +160,79 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           ))}
         </div>
       </footer>
+
+      {/* Contact Admin Modal */}
+      {isContactOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="contact-admin-title"
+          className="absolute inset-0 z-40 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-5"
+          onClick={() => setIsContactOpen(false)}
+        >
+          <div
+            className="w-full bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2
+                id="contact-admin-title"
+                className="text-base font-semibold text-slate-900"
+              >
+                New Student Registration
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsContactOpen(false)}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs leading-relaxed text-slate-500">
+              Student IDs are provisioned by the University Transport Office so
+              your class timetable syncs automatically.
+            </p>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 space-y-2.5 text-xs text-slate-700">
+              <div className="flex items-center gap-2.5">
+                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>transport@campus.edu.my</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Student Services Counter, Level 1</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Mon–Fri &middot; 08:30 AM – 05:00 PM</span>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setIsContactOpen(false)}
+                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm font-medium transition cursor-pointer"
+              >
+                Got it
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsContactOpen(false);
+                  void handleLogin('ADMIN01');
+                }}
+                className="w-full py-1.5 text-[11px] font-medium text-slate-500 hover:text-slate-900 transition cursor-pointer"
+              >
+                Demo: Open Admin Portal to register a student &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

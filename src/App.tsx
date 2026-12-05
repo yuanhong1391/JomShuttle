@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MobileShell } from './components/MobileShell';
 import { StudentLayout } from './components/StudentLayout';
 import { LoginPage } from './pages/LoginPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
+import { AdminPortal } from './pages/AdminPortal';
 import { getStoredUser, logoutUser, type User } from './services/api';
 
 export default function App() {
@@ -13,14 +13,20 @@ export default function App() {
     setUser(null);
   }
 
+  if (user?.role === 'admin') {
+    return <AdminPortal user={user} onLogout={handleLogout} />;
+  }
+
   return (
     <MobileShell>
       {!user ? (
         <LoginPage onLoginSuccess={setUser} />
-      ) : user.role === 'student' ? (
-        <StudentLayout user={user} onLogout={handleLogout} />
       ) : (
-        <PlaceholderPage user={user} onLogout={handleLogout} />
+        <StudentLayout
+          user={user}
+          onUserUpdate={setUser}
+          onLogout={handleLogout}
+        />
       )}
     </MobileShell>
   );

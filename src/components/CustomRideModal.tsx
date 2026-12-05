@@ -1,30 +1,52 @@
 import { useState, type FormEvent } from 'react';
-import { Clock, X } from 'lucide-react';
+import { AlertTriangle, Clock, X } from 'lucide-react';
 import {
   submitCustomRideRequest,
   type CustomRideDirection,
+  type RideDirection,
 } from '../services/api';
 
 interface CustomRideModalProps {
   userId: string;
+  title?: string;
+  initialDirection?: CustomRideDirection;
+  activePassSlots?: {
+    to_campus?: string | null;
+    return_home?: string | null;
+  };
   onClose: () => void;
   onSuccess: (message: string) => void;
+  onReschedule?: (formattedTime: string) => Promise<void>;
+  onReplacePass?: (
+    direction: RideDirection,
+    formattedTime: string
+  ) => Promise<void>;
 }
 
 const PRESET_TIMES: Record<CustomRideDirection, { label: string; value: string }[]> = {
   to_campus: [
-    { label: '07:00 AM', value: '07:00' },
     { label: '07:30 AM', value: '07:30' },
-    { label: '08:00 AM', value: '08:00' },
     { label: '09:00 AM', value: '09:00' },
+    { label: '11:00 AM', value: '11:00' },
+    { label: '01:00 PM', value: '13:00' },
   ],
   return_home: [
-    { label: '01:30 PM', value: '13:30' },
-    { label: '03:30 PM', value: '15:30' },
-    { label: '05:30 PM', value: '17:30' },
-    { label: '07:00 PM', value: '19:00' },
+    { label: '12:30 PM', value: '12:30' },
+    { label: '02:30 PM', value: '14:30' },
+    { label: '04:30 PM', value: '16:30' },
+    { label: '06:30 PM', value: '18:30' },
   ],
 };
+
+function getNextHalfHourTime24(): string {
+  const now = new Date();
+  const totalMinutes = now.getHours() * 60 + now.getMinutes();
+  const nextHalfHourMinutes = (Math.floor(totalMinutes / 30) + 1) * 30;
+  const wrapped = nextHalfHourMinutes % (24 * 60);
+  const hours = Math.floor(wrapped / 60);
+  const minutes = wrapped % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
 
 function formatTime24To12(time24: string): string {
   const [hourStr, minuteStr] = time24.split(':');
@@ -37,17 +59,24 @@ function formatTime24To12(time24: string): string {
 
 export function CustomRideModal({
   userId,
+  title = 'Custom Ride',
+  initialDirection = 'to_campus',
+  activePassSlots,
   onClose,
   onSuccess,
+  onReschedule,
+  onReplacePass,
 }: CustomRideModalProps) {
-  const [direction, setDirection] = useState<CustomRideDirection>('to_campus');
-  const [timeValue, setTimeValue] = useState('07:30');
+  const [direction, setDirection] =
+    useState<CustomRideDirection>(initialDirection);
+  const [timeValue, setTimeValue] = useState<string>(getNextHalfHourTime24);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleDirectionChange(next: CustomRideDirection) {
-    setDirection(next);
-    setTimeValue(next === 'to_campus' ? '07:30' : '17:30');
-  }
+  const isRescheduleMode = Boolean(onReschedule);
+  const existingSlot = !isRescheduleMode
+    ? activePassSlots?.[direction] ?? null
+    : null;
+  const willReplaceActivePass = Boolean(existingSlot && onReplacePass);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -55,14 +84,29 @@ export function CustomRideModal({
     setIsSubmitting(true);
     try {
       const formattedTime = formatTime24To12(timeValue);
-      await submitCustomRideRequest({
-        userId,
-        direction,
-        requestedTime: formattedTime,
-      });
       const directionLabel =
         direction === 'to_campus' ? 'To Campus' : 'Return Home';
-      onSuccess(`Custom ride requested for ${formattedTime} (${directionLabel})`);
+
+      if (onReschedule) {
+        await onReschedule(formattedTime);
+        onSuccess(`Shuttle rescheduled to ${formattedTime}`);
+      } else if (onReplacePass) {
+        const mappedDirection: RideDirection =
+          direction === 'to_campus' ? 'toCampus' : 'returnHome';
+        await onReplacePass(mappedDirection, formattedTime);
+        onSuccess(
+          willReplaceActivePass
+            ? `Shuttle pass replaced with ${formattedTime} (${directionLabel})`
+            : `Custom ride confirmed for ${formattedTime} (${directionLabel})`
+        );
+      } else {
+        await submitCustomRideRequest({
+          userId,
+          direction,
+          requestedTime: formattedTime,
+        });
+        onSuccess(`Custom ride requested for ${formattedTime} (${directionLabel})`);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -88,7 +132,7 @@ export function CustomRideModal({
             id="custom-ride-title"
             className="text-base font-semibold text-slate-900"
           >
-            Custom / Early Ride
+            {title}
           </h2>
           <button
             type="button"
@@ -101,36 +145,53 @@ export function CustomRideModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Direction Segmented Toggle */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
-            <button
-              type="button"
-              onClick={() => handleDirectionChange('to_campus')}
-              className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
-                direction === 'to_campus'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              To Campus
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDirectionChange('return_home')}
-              className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
-                direction === 'return_home'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Return Home
-            </button>
-          </div>
+          {/* Direction Segmented Toggle (shown in Custom Ride mode) */}
+          {!isRescheduleMode && (
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setDirection('to_campus')}
+                className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  direction === 'to_campus'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                To Campus
+              </button>
+              <button
+                type="button"
+                onClick={() => setDirection('return_home')}
+                className={`h-9 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  direction === 'return_home'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Return Home
+              </button>
+            </div>
+          )}
 
-          {/* Preset Time Pills */}
+          {/* Overwrite Warning Banner when an active pass exists for this direction */}
+          {willReplaceActivePass && existingSlot && (
+            <div
+              role="alert"
+              className="rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 px-3 py-2 flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p className="text-[11px] leading-relaxed">
+                You already have a pass at{' '}
+                <span className="font-semibold tabular-nums">{existingSlot}</span>.
+                Submitting will replace it.
+              </p>
+            </div>
+          )}
+
+          {/* Preset Shuttle Slots */}
           <div>
             <p className="text-xs font-medium text-slate-700 mb-2">
-              Preferred Departure
+              Preferred Shuttle Slot
             </p>
             <div className="grid grid-cols-2 gap-2">
               {presets.map((preset) => {
@@ -175,9 +236,13 @@ export function CustomRideModal({
           </div>
 
           {/* Priority Note */}
-          <p className="text-[11px] leading-relaxed text-slate-500 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2">
-            Standard priority — assigned after urgent class commuters.
-          </p>
+          {!willReplaceActivePass && (
+            <p className="text-[11px] leading-relaxed text-slate-500 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2">
+              {isRescheduleMode
+                ? 'Your boarding pass will update immediately with the new slot.'
+                : 'Standard priority — assigned after urgent class commuters.'}
+            </p>
+          )}
 
           {/* Footer Buttons */}
           <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -193,7 +258,13 @@ export function CustomRideModal({
               disabled={isSubmitting}
               className="h-10 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60 text-xs font-medium text-white transition cursor-pointer"
             >
-              {isSubmitting ? 'Submitting...' : 'Submit Request'}
+              {isSubmitting
+                ? 'Updating...'
+                : isRescheduleMode
+                  ? 'Confirm New Time'
+                  : willReplaceActivePass
+                    ? 'Confirm & Replace'
+                    : 'Submit Request'}
             </button>
           </div>
         </form>
