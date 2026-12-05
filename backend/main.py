@@ -333,9 +333,18 @@ def _ensure_shuttle(
     if rows:
         return rows[0]
 
+    existing_names = {
+        row["name"]
+        for row in connection.execute(
+            "SELECT name FROM shuttles WHERE service_date = ?",
+            (service_date.isoformat(),),
+        ).fetchall()
+    }
     shuttle_number = connection.execute(
         "SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM shuttles"
     ).fetchone()["next_id"]
+    while f"Shuttle #{shuttle_number:02d}" in existing_names:
+        shuttle_number += 1
     cursor = connection.execute(
         """
         INSERT INTO shuttles (name, direction, slot_time, service_date)

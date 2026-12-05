@@ -317,8 +317,11 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {(dashboard?.fleetList ?? []).map((row) => (
-                        <tr key={row.name} className="hover:bg-slate-50/70">
+                      {(dashboard?.fleetList ?? []).map((row, index) => (
+                        <tr
+                          key={`${row.name}-${row.slot}-${index}`}
+                          className="hover:bg-slate-50/70"
+                        >
                           <td className="py-3 px-4 md:px-5 font-semibold text-slate-900 whitespace-nowrap">
                             {row.name}
                           </td>
@@ -466,9 +469,7 @@ export function AdminPortal({ onLogout }: AdminPortalProps) {
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
                       {students.map((student) => {
-                        const isSynced =
-                          student.portalSyncStatus !== 'pending' &&
-                          (student.schedule?.length ?? 0) > 0;
+                        const isSynced = student.portalSyncStatus === 'synced';
                         return (
                           <tr
                             key={student.id}

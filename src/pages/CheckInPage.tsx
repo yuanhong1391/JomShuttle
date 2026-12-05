@@ -190,7 +190,7 @@ export function CheckInPage({
           ) : isBoarded ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
               <CheckCircle2 className="w-3 h-3" />
-              Boarded &check;
+              Boarded ✓
             </span>
           ) : isNoShow ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-[11px] font-semibold text-rose-700">
@@ -238,7 +238,7 @@ export function CheckInPage({
                   strokeWidth={1.9}
                 />
                 <p className="text-sm font-semibold text-emerald-900">
-                  Verified &check; &middot; Seat Confirmed
+                  Verified ✓ &middot; Seat Confirmed
                 </p>
                 <p className="text-[11px] text-emerald-700">
                   NFC tap logged &middot; Reliability Score updated to{' '}
