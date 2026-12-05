@@ -126,8 +126,12 @@ export async function leaveCarpoolSplit(
   splitId: number,
   userId: string,
   rain = false
-): Promise<{ split: CarpoolSplit }> {
-  return apiRequest<{ split: CarpoolSplit }>(
+): Promise<{ deleted?: boolean; splitId?: number; split: CarpoolSplit | null }> {
+  return apiRequest<{
+    deleted?: boolean;
+    splitId?: number;
+    split: CarpoolSplit | null;
+  }>(
     `/api/carpool/splits/${splitId}/leave`,
     jsonRequest({ userId, rain })
   );

@@ -107,15 +107,20 @@ export function CarpoolPage({
     if (busyId !== null) return;
     setBusyId(split.id);
     try {
-      const { split: updated } = await leaveCarpoolSplit(
+      const { deleted, split: updated } = await leaveCarpoolSplit(
         split.id,
         userId,
         isRainy
       );
-      setSplits((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item))
-      );
-      onToast('Left Grab Split');
+      if (deleted || !updated) {
+        setSplits((prev) => prev.filter((item) => item.id !== split.id));
+        onToast('Grab Split cancelled');
+      } else {
+        setSplits((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        onToast('Left Grab Split');
+      }
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : 'Unable to leave Grab Split.'
@@ -318,7 +323,7 @@ export function CarpoolPage({
                         onClick={() => void handleLeave(split)}
                         className="h-9 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-500 transition cursor-pointer"
                       >
-                        Leave
+                        {split.hostId === userId ? 'Cancel' : 'Leave'}
                       </button>
                     </div>
                   ) : (

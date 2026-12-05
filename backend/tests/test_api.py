@@ -262,7 +262,20 @@ class BackendApiTests(unittest.TestCase):
             },
         )
         self.assertEqual(created.status_code, 200)
-        self.assertEqual(created.json()["split"]["fullPerPax"], 3.0)
+        created_split = created.json()["split"]
+        self.assertEqual(created_split["fullPerPax"], 3.0)
+
+        # Host cancelling their own split deletes it completely
+        cancelled = self.client.post(
+            f"/api/carpool/splits/{created_split['id']}/leave",
+            json={"userId": "S002", "rain": False},
+        )
+        self.assertEqual(cancelled.status_code, 200)
+        self.assertTrue(cancelled.json()["deleted"])
+        remaining_ids = [
+            item["id"] for item in self.client.get("/api/carpool/splits").json()
+        ]
+        self.assertNotIn(created_split["id"], remaining_ids)
 
 
 if __name__ == "__main__":

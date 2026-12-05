@@ -1298,16 +1298,26 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
             if row is None:
                 raise HTTPException(status_code=404, detail="Carpool split not found.")
             members: list[str] = json.loads(row["member_ids"])
-            if user["id"] in members:
-                members = [m for m in members if m != user["id"]]
+            remaining = [m for m in members if m != user["id"]]
+            if user["id"] == row["host_id"] or len(remaining) == 0:
                 connection.execute(
-                    "UPDATE carpool_splits SET member_ids = ? WHERE id = ?",
-                    (json.dumps(members), split_id),
+                    "DELETE FROM carpool_splits WHERE id = ?", (split_id,)
                 )
+                return {
+                    "deleted": True,
+                    "splitId": split_id,
+                    "split": None,
+                }
+            connection.execute(
+                "UPDATE carpool_splits SET member_ids = ? WHERE id = ?",
+                (json.dumps(remaining), split_id),
+            )
             updated = connection.execute(
                 "SELECT * FROM carpool_splits WHERE id = ?", (split_id,)
             ).fetchone()
             return {
+                "deleted": False,
+                "splitId": split_id,
                 "split": _carpool_split_payload(updated, rain=payload.rain),
             }
 
