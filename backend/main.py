@@ -8,6 +8,8 @@ from typing import Generator, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .allocator import (
@@ -1801,6 +1803,25 @@ def create_app(database_path: Path | str | None = None) -> FastAPI:
                 "nextSlot": next_slot,
                 "promotedCount": promoted_count,
             }
+
+    dist_dir = Path(__file__).resolve().parent.parent / "dist"
+    if dist_dir.is_dir():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def serve_spa(full_path: str) -> FileResponse:
+            if full_path.startswith("api/"):
+                raise HTTPException(status_code=404, detail="Not found")
+            candidate = (dist_dir / full_path).resolve()
+            if (
+                full_path
+                and candidate.is_file()
+                and dist_dir.resolve() in candidate.parents
+            ):
+                return FileResponse(candidate)
+            return FileResponse(dist_dir / "index.html")
 
     return app
 
