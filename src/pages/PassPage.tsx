@@ -1,20 +1,22 @@
-import { useState } from 'react';
-import { ArrowRight, CreditCard, QrCode, Ticket } from 'lucide-react';
-import type {
-  DirectionRsvpState,
-  RideDirection,
-  User,
+import { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, CreditCard, QrCode, Ticket, Zap } from 'lucide-react';
+import {
+  fastForwardDeparture,
+  type DirectionRsvpState,
+  type RideDirection,
+  type User,
 } from '../services/api';
 import { BackupQrModal } from '../components/BackupQrModal';
 import { CustomRideModal } from '../components/CustomRideModal';
-import { CarpoolPage } from './CarpoolPage';
 
 interface PassPageProps {
   user: User;
   direction: RideDirection;
   onDirectionChange: (direction: RideDirection) => void;
   passState: DirectionRsvpState;
+  onRefreshPass: () => Promise<void>;
   onGoToRsvp: () => void;
+  onGoToCarpool: () => void;
   onReleaseSeat: (direction: RideDirection) => Promise<void>;
   onRescheduleSeat: (
     direction: RideDirection,
@@ -28,15 +30,24 @@ export function PassPage({
   direction,
   onDirectionChange,
   passState,
+  onRefreshPass,
   onGoToRsvp,
+  onGoToCarpool,
   onReleaseSeat,
   onRescheduleSeat,
   onToast,
 }: PassPageProps) {
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
-  const [showCarpool, setShowCarpool] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
+  const [isFastForwarding, setIsFastForwarding] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void onRefreshPass();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [onRefreshPass]);
 
   const isToCampus = direction === 'toCampus';
   const isConfirmed = passState.status === 'confirmed';
@@ -57,25 +68,41 @@ export function PassPage({
     }
   }
 
-  if (showCarpool) {
-    return (
-      <CarpoolPage
-        userId={user.id}
-        direction={direction}
-        onBack={() => setShowCarpool(false)}
-        onToast={onToast}
-      />
-    );
+  async function handleFastForwardClick() {
+    setIsFastForwarding(true);
+    try {
+      const res = await fastForwardDeparture(passState.assignedSlot, direction);
+      await onRefreshPass();
+      onToast(
+        `${res.departedSlot} departed full · ${res.promotedCount} standby upgraded to ${res.nextSlot} Priority`
+      );
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : 'Unable to fast-forward departure.'
+      );
+    } finally {
+      setIsFastForwarding(false);
+    }
   }
 
   return (
     <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top Bar: Title + Direction Toggle */}
       <div className="space-y-3 shrink-0">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight text-slate-900">
             My Boarding Pass
           </h2>
+          {isConfirmed && !isBoarded && (
+            <button
+              type="button"
+              disabled={isFastForwarding}
+              onClick={() => void handleFastForwardClick()}
+              className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[11px] font-medium text-slate-700 disabled:opacity-50 transition cursor-pointer shrink-0"
+            >
+              {isFastForwarding ? 'Fast-forwarding...' : '⏩ Bus Departed Full'}
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70">
@@ -161,11 +188,19 @@ export function PassPage({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-semibold text-emerald-700">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Priority Seat
+                    {passState.promotedFromStandby
+                      ? 'Priority · Promoted ✓'
+                      : 'Priority Seat'}
                   </span>
                 )}
-
               </div>
+
+              {passState.promotedFromStandby && !isStandby && !isBoarded && (
+                <div className="mb-3 rounded-xl bg-emerald-50 border border-emerald-200/80 px-3 py-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-800">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Confirmed from Standby queue</span>
+                </div>
+              )}
 
               {/* Hero Time Display */}
               <div>
@@ -232,7 +267,25 @@ export function PassPage({
           </section>
 
           {/* Bottom Action Area */}
-          <section className="pt-3 shrink-0">
+          <section className="pt-2.5 space-y-2 shrink-0">
+            {!isBoarded && !isStandby && (
+              <button
+                type="button"
+                onClick={onGoToCarpool}
+                className="w-full rounded-xl bg-sky-50 hover:bg-sky-100/70 border border-sky-200/80 text-sky-900 px-3.5 py-2 flex items-center justify-between gap-2 transition cursor-pointer text-left"
+              >
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium truncate">
+                  <Zap className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span className="truncate">
+                    Grab Split leaving in 4m (RM 2.50–5.00/pax)
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-sky-800 shrink-0">
+                  Switch &rarr;
+                </span>
+              </button>
+            )}
+
             {!isStandby || isBoarded ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -255,10 +308,10 @@ export function PassPage({
             ) : (
               <button
                 type="button"
-                onClick={() => setShowCarpool(true)}
+                onClick={onGoToCarpool}
                 className="w-full h-12 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white text-sm font-medium flex items-center justify-center gap-2 transition cursor-pointer"
               >
-                <span>Shuttle Full? View Carpool</span>
+                <span>Shuttle Full? View Grab Split Carpool</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}

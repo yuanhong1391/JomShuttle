@@ -63,11 +63,113 @@ export interface DirectionRsvpState {
   seatStatus: SeatAllocationStatus;
   aiReason: string;
   boardingStatus: BoardingStatus;
+  promotedFromStandby?: boolean;
 }
 
 export interface UserRsvpBundle {
   toCampus: DirectionRsvpState;
   returnHome: DirectionRsvpState;
+}
+
+export interface CarpoolMember {
+  id: string;
+  name: string;
+  isHost: boolean;
+  paid: boolean;
+}
+
+export interface CarpoolSplit {
+  id: number;
+  hostId: string;
+  hostName: string;
+  hostScore: number;
+  verified: boolean;
+  route: string;
+  pickupPoint: string;
+  totalFare: number;
+  minPax: number;
+  maxPax: number;
+  currentPax: number;
+  memberIds: string[];
+  members: CarpoolMember[];
+  paidCount: number;
+  coRiderCount: number;
+  departed: boolean;
+  currentPerPax: number;
+  nextJoinPerPax: number;
+  fullPerPax: number;
+  status: 'ready' | 'waiting' | 'departed';
+  leavingInMins: number;
+  estimatedTimeSavedMins: number;
+}
+
+export async function fetchCarpoolSplits(rain = false): Promise<CarpoolSplit[]> {
+  return apiRequest<CarpoolSplit[]>(
+    `/api/carpool/splits?rain=${rain ? 'true' : 'false'}`
+  );
+}
+
+export async function createCarpoolSplit(params: {
+  userId: string;
+  totalFare: number;
+  minPax: number;
+  leavingInMins: number;
+  pickupPoint: string;
+  rain?: boolean;
+}): Promise<{ split: CarpoolSplit; autoReleasedSlot: string | null }> {
+  return apiRequest<{ split: CarpoolSplit; autoReleasedSlot: string | null }>(
+    '/api/carpool/splits',
+    jsonRequest({ ...params, rain: params.rain ?? false })
+  );
+}
+
+export async function joinCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit; autoReleasedSlot: string | null }> {
+  return apiRequest<{ split: CarpoolSplit; autoReleasedSlot: string | null }>(
+    `/api/carpool/splits/${splitId}/join`,
+    jsonRequest({ userId, rain })
+  );
+}
+
+export async function leaveCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ deleted?: boolean; splitId?: number; split: CarpoolSplit | null }> {
+  return apiRequest<{
+    deleted?: boolean;
+    splitId?: number;
+    split: CarpoolSplit | null;
+  }>(
+    `/api/carpool/splits/${splitId}/leave`,
+    jsonRequest({ userId, rain })
+  );
+}
+
+export async function departCarpoolSplit(
+  splitId: number,
+  userId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit }> {
+  return apiRequest<{ split: CarpoolSplit }>(
+    `/api/carpool/splits/${splitId}/depart`,
+    jsonRequest({ userId, rain })
+  );
+}
+
+export async function toggleCarpoolPaid(
+  splitId: number,
+  userId: string,
+  targetUserId: string,
+  rain = false
+): Promise<{ split: CarpoolSplit }> {
+  return apiRequest<{ split: CarpoolSplit }>(
+    `/api/carpool/splits/${splitId}/toggle-paid`,
+    jsonRequest({ userId, targetUserId, rain })
+  );
 }
 
 export interface CarpoolMatch {
@@ -97,6 +199,18 @@ export interface AdminFleetItem {
   status: 'Full' | 'Boarding' | 'Scheduled';
 }
 
+export interface AdminAiMetrics {
+  delayMaeReduction: number;
+  noShowMaeReduction: number;
+  delayBaselineMae: number;
+  delayAiMae: number;
+  noShowBaselineMae: number;
+  noShowAiMae: number;
+  weather: 'clear' | 'rain';
+  peakNoShowPct: number;
+  standbyBufferSeats: number;
+}
+
 export interface AdminDashboard {
   kpis: {
     seatUtilizationRate: number;
@@ -106,6 +220,7 @@ export interface AdminDashboard {
     bookings: number;
   };
   aiRecommendation: string;
+  aiMetrics?: AdminAiMetrics;
   fleetList: AdminFleetItem[];
   dispatched: boolean;
 }
@@ -260,9 +375,12 @@ export function getRsvpState(user: User): UserRsvpBundle {
   }
 }
 
-export async function fetchRsvpState(userId: string): Promise<UserRsvpBundle> {
+export async function fetchRsvpState(
+  userId: string,
+  rain = false
+): Promise<UserRsvpBundle> {
   const bundle = await apiRequest<UserRsvpBundle>(
-    `/api/pass/${encodeURIComponent(userId)}`
+    `/api/pass/${encodeURIComponent(userId)}?rain=${rain ? 'true' : 'false'}`
   );
   saveRsvpState(userId, bundle);
   return bundle;
@@ -275,8 +393,10 @@ export async function getAllStudents(): Promise<User[]> {
   return users.map((user) => toUser(user));
 }
 
-export async function getAdminDashboard(): Promise<AdminDashboard> {
-  return apiRequest<AdminDashboard>('/api/admin/dashboard');
+export async function getAdminDashboard(rain = false): Promise<AdminDashboard> {
+  return apiRequest<AdminDashboard>(
+    `/api/admin/dashboard?rain=${rain ? 'true' : 'false'}`
+  );
 }
 
 export async function approveExtraShuttleDispatch(): Promise<boolean> {
@@ -285,6 +405,17 @@ export async function approveExtraShuttleDispatch(): Promise<boolean> {
     jsonRequest({})
   );
   return true;
+}
+
+export async function fastForwardDeparture(
+  slot = '07:20 AM',
+  direction: RideDirection = 'toCampus'
+): Promise<{ departedSlot: string; nextSlot: string; promotedCount: number }> {
+  return apiRequest<{
+    departedSlot: string;
+    nextSlot: string;
+    promotedCount: number;
+  }>('/api/demo/fast-forward-departure', jsonRequest({ slot, direction }));
 }
 
 export async function registerStudent(input: {
@@ -307,13 +438,14 @@ export async function registerStudent(input: {
 
 export async function confirmRsvp(
   user: User,
-  direction: RideDirection
+  direction: RideDirection,
+  rain = false
 ): Promise<UserRsvpBundle> {
   await apiRequest(
     '/api/rsvp/confirm',
-    jsonRequest({ userId: user.id, direction })
+    jsonRequest({ userId: user.id, direction, rain })
   );
-  return fetchRsvpState(user.id);
+  return fetchRsvpState(user.id, rain);
 }
 
 export async function skipRsvp(
@@ -357,13 +489,14 @@ export async function fetchShuttleSlots(
 export async function bookCustomOrReschedulePass(
   user: User,
   direction: RideDirection,
-  newTime12h: string
+  newTime12h: string,
+  rain = false
 ): Promise<UserRsvpBundle> {
   await apiRequest(
     '/api/pass/custom',
-    jsonRequest({ userId: user.id, direction, newTime: newTime12h })
+    jsonRequest({ userId: user.id, direction, newTime: newTime12h, rain })
   );
-  return fetchRsvpState(user.id);
+  return fetchRsvpState(user.id, rain);
 }
 
 const DEFAULT_CARPOOL_MATCHES: CarpoolMatch[] = [
@@ -478,6 +611,24 @@ export async function simulateNoShow(
     fetchRsvpState(user.id),
   ]);
   return { checkIn, updatedUser, updatedRsvp, warningMsg: result.warningMsg };
+}
+
+export async function resetCheckInDemo(
+  user: User,
+  direction: RideDirection
+): Promise<CheckInResult> {
+  const pass = getRsvpState(user)[direction];
+  const result = await apiRequest<{ reliabilityScore: number }>(
+    '/api/checkin/reset',
+    jsonRequest({ userId: user.id, direction })
+  );
+  const updatedUser = { ...user, reliabilityScore: result.reliabilityScore };
+  persistUser(updatedUser);
+  const [checkIn, updatedRsvp] = await Promise.all([
+    getCheckInState(user.id, direction, pass.assignedSlot),
+    fetchRsvpState(user.id),
+  ]);
+  return { checkIn, updatedUser, updatedRsvp };
 }
 
 export function getStoredUser(): User | null {

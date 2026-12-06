@@ -7,14 +7,26 @@ import { getStoredUser, logoutUser, type User } from './services/api';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => getStoredUser());
+  const [isRainy, setIsRainy] = useState(false);
 
   function handleLogout() {
     logoutUser();
     setUser(null);
   }
 
+  function handleToggleRain() {
+    setIsRainy((prev) => !prev);
+  }
+
   if (user?.role === 'admin') {
-    return <AdminPortal user={user} onLogout={handleLogout} />;
+    return (
+      <AdminPortal
+        user={user}
+        isRainy={isRainy}
+        onToggleRain={handleToggleRain}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   return (
@@ -24,6 +36,8 @@ export default function App() {
       ) : (
         <StudentLayout
           user={user}
+          isRainy={isRainy}
+          onToggleRain={handleToggleRain}
           onUserUpdate={setUser}
           onLogout={handleLogout}
         />

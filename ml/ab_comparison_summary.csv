@@ -1,0 +1,10 @@
+scenario,group,avg_wait_min,p90_wait_min,ontime_rate_pct,bump_rate_pct,seat_util_pct,wasted_empty_seats_pct
+overall,fcfs,21.72,35.89,92.31,13.21,88.47,11.53
+overall,naive_1to1,10.9,14.11,91.04,0.0,71.92,28.08
+overall,jomshuttle,11.22,14.19,96.71,0.1,76.86,23.14
+clear,fcfs,20.89,35.6,92.88,17.0,88.27,11.73
+clear,naive_1to1,9.03,11.76,98.65,0.0,73.26,26.74
+clear,jomshuttle,9.05,11.78,98.59,0.08,72.81,27.19
+heavy_rain,fcfs,24.19,36.74,90.63,1.84,89.07,10.93
+heavy_rain,naive_1to1,16.53,21.17,68.19,0.0,67.88,32.12
+heavy_rain,jomshuttle,17.74,21.4,91.08,0.15,89.0,11.01
