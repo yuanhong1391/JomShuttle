@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="468" viewBox="0 0 980 468" style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif; background: #ffffff;">
+  <rect width="100%" height="100%" fill="#ffffff" rx="12"/>
+  <text x="36" y="42" font-size="22" font-weight="700" fill="#0f172a">Traditional FCFS vs. JomShuttle</text>
+  <text x="36" y="66" font-size="13" fill="#475569">Paired Monte-Carlo Simulation (N=500 mornings · 175 commuters · Fixed 40-seat APU fleet · 20-min intervals)</text>
+  <rect x="665" y="26" width="14" height="14" rx="3" fill="#94a3b8"/>
+  <text x="685" y="38" font-size="13" font-weight="600" fill="#334155">Traditional FCFS</text>
+  <rect x="820" y="26" width="14" height="14" rx="3" fill="#2563eb"/>
+  <text x="840" y="38" font-size="13" font-weight="600" fill="#1e3a8a">JomShuttle</text>
+  <rect x="30" y="88" width="290" height="292" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="175.0" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">Avg. Station Wait Time</text>
+  <text x="175.0" y="134" text-anchor="middle" font-size="11.5" fill="#64748b">Lower is better (minutes)</text>
+  <line x1="58" y1="328" x2="292" y2="328" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="88" y="201.3" width="68" height="126.7" rx="6" fill="#94a3b8"/>
+  <text x="122.0" y="193.3" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">21.7 min</text>
+  <text x="122.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">FCFS</text>
+  <rect x="194" y="262.6" width="68" height="65.5" rx="6" fill="#2563eb"/>
+  <text x="228.0" y="254.6" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">11.2 min</text>
+  <text x="228.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">JomShuttle</text>
+  <rect x="131.0" y="352" width="88" height="22" rx="11" fill="#dcfce7"/>
+  <text x="175.0" y="367" text-anchor="middle" font-size="12" font-weight="700" fill="#166534">-48.3%</text>
+  <rect x="345" y="88" width="290" height="292" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="490.0" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">Worst-Case Wait (P90)</text>
+  <text x="490.0" y="134" text-anchor="middle" font-size="11.5" fill="#64748b">No more queuing 35+ min early</text>
+  <line x1="373" y1="328" x2="607" y2="328" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="403" y="178.5" width="68" height="149.5" rx="6" fill="#94a3b8"/>
+  <text x="437.0" y="170.5" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">35.9 min</text>
+  <text x="437.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">FCFS</text>
+  <rect x="509" y="268.9" width="68" height="59.1" rx="6" fill="#2563eb"/>
+  <text x="543.0" y="260.9" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">14.2 min</text>
+  <text x="543.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">JomShuttle</text>
+  <rect x="446.0" y="352" width="88" height="22" rx="11" fill="#dcfce7"/>
+  <text x="490.0" y="367" text-anchor="middle" font-size="12" font-weight="700" fill="#166534">-60.5%</text>
+  <rect x="660" y="88" width="290" height="292" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="805.0" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#0f172a">Stranded / Bumped Rate</text>
+  <text x="805.0" y="134" text-anchor="middle" font-size="11.5" fill="#64748b">Missed target bus (%)</text>
+  <line x1="688" y1="328" x2="922" y2="328" stroke="#cbd5e1" stroke-width="1.5"/>
+  <rect x="718" y="199.6" width="68" height="128.4" rx="6" fill="#94a3b8"/>
+  <text x="752.0" y="191.6" text-anchor="middle" font-size="14" font-weight="700" fill="#475569">13.2%</text>
+  <text x="752.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#64748b">FCFS</text>
+  <rect x="824" y="323.0" width="68" height="5.0" rx="6" fill="#2563eb"/>
+  <text x="858.0" y="315.0" text-anchor="middle" font-size="14" font-weight="700" fill="#1d4ed8">0.1%</text>
+  <text x="858.0" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">JomShuttle</text>
+  <rect x="761.0" y="352" width="88" height="22" rx="11" fill="#dcfce7"/>
+  <text x="805.0" y="367" text-anchor="middle" font-size="12" font-weight="700" fill="#166534">-99.2%</text>
+  <rect x="30" y="392" width="920" height="36" rx="8" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
+  <text x="490" y="414" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e40af">On-Time Class Arrival: 92.3% → 96.7% (+4.4 pp)  |  Heavy Rain vs. Naive 1:1 Cap: 68.2% → 91.1% (+22.9 pp)</text>
+  <text x="490" y="451" text-anchor="middle" font-size="11.5" fill="#64748b">Reproducible: python ml/simulate_ab_comparison.py (seed=2026, paired N=500) · github.com/yuanhong1391/JomShuttle</text>
+</svg>

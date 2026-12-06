@@ -1,0 +1,80 @@
+{
+  "overall": {
+    "fcfs": {
+      "avg_wait_min": 21.72,
+      "p90_wait_min": 35.89,
+      "ontime_rate_pct": 92.31,
+      "bump_rate_pct": 13.21,
+      "seat_util_pct": 88.47,
+      "wasted_empty_seats_pct": 11.53
+    },
+    "naive_1to1": {
+      "avg_wait_min": 10.9,
+      "p90_wait_min": 14.11,
+      "ontime_rate_pct": 91.04,
+      "bump_rate_pct": 0.0,
+      "seat_util_pct": 71.92,
+      "wasted_empty_seats_pct": 28.08
+    },
+    "jomshuttle": {
+      "avg_wait_min": 11.22,
+      "p90_wait_min": 14.19,
+      "ontime_rate_pct": 96.71,
+      "bump_rate_pct": 0.1,
+      "seat_util_pct": 76.86,
+      "wasted_empty_seats_pct": 23.14
+    }
+  },
+  "clear": {
+    "fcfs": {
+      "avg_wait_min": 20.89,
+      "p90_wait_min": 35.6,
+      "ontime_rate_pct": 92.88,
+      "bump_rate_pct": 17.0,
+      "seat_util_pct": 88.27,
+      "wasted_empty_seats_pct": 11.73
+    },
+    "naive_1to1": {
+      "avg_wait_min": 9.03,
+      "p90_wait_min": 11.76,
+      "ontime_rate_pct": 98.65,
+      "bump_rate_pct": 0.0,
+      "seat_util_pct": 73.26,
+      "wasted_empty_seats_pct": 26.74
+    },
+    "jomshuttle": {
+      "avg_wait_min": 9.05,
+      "p90_wait_min": 11.78,
+      "ontime_rate_pct": 98.59,
+      "bump_rate_pct": 0.08,
+      "seat_util_pct": 72.81,
+      "wasted_empty_seats_pct": 27.19
+    }
+  },
+  "heavy_rain": {
+    "fcfs": {
+      "avg_wait_min": 24.19,
+      "p90_wait_min": 36.74,
+      "ontime_rate_pct": 90.63,
+      "bump_rate_pct": 1.84,
+      "seat_util_pct": 89.07,
+      "wasted_empty_seats_pct": 10.93
+    },
+    "naive_1to1": {
+      "avg_wait_min": 16.53,
+      "p90_wait_min": 21.17,
+      "ontime_rate_pct": 68.19,
+      "bump_rate_pct": 0.0,
+      "seat_util_pct": 67.88,
+      "wasted_empty_seats_pct": 32.12
+    },
+    "jomshuttle": {
+      "avg_wait_min": 17.74,
+      "p90_wait_min": 21.4,
+      "ontime_rate_pct": 91.08,
+      "bump_rate_pct": 0.15,
+      "seat_util_pct": 89.0,
+      "wasted_empty_seats_pct": 11.01
+    }
+  }
+}
