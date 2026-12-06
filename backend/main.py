@@ -542,14 +542,7 @@ def _reservation_state(
             rain=rain,
         )
         predicted_boarding = live_ai["predictedBoardingTime"]
-        if rain:
-            ai_reason = (
-                f"{live_ai['aiReason']} · Heavy rain buffer active"
-                if not row["promoted_from_standby"]
-                else f"{row['ai_reason']} · {live_ai['aiReason']}"
-            )
-        elif not row["promoted_from_standby"] and row["seat_status"] != "full_standby":
-            ai_reason = live_ai["aiReason"]
+        ai_reason = live_ai["aiReason"]
 
     return {
         "status": status,
