@@ -518,19 +518,46 @@ def _default_state(
     }
 
 
-def _reservation_state(row: sqlite3.Row) -> dict[str, object]:
+def _reservation_state(
+    row: sqlite3.Row,
+    service_date: date | None = None,
+    rain: bool = False,
+) -> dict[str, object]:
     status = (
         row["boarding_status"]
         if row["boarding_status"] in ("skipped", "released")
         else "confirmed"
     )
+    predicted_boarding = row["predicted_boarding_time"]
+    ai_reason = row["ai_reason"]
+    if (
+        service_date is not None
+        and status == "confirmed"
+        and row["boarding_status"] == "reserved"
+    ):
+        live_ai = allocate_custom_slot(
+            row["assigned_slot"],
+            row["direction"],
+            day=_day_name(service_date),
+            rain=rain,
+        )
+        predicted_boarding = live_ai["predictedBoardingTime"]
+        if rain:
+            ai_reason = (
+                f"{live_ai['aiReason']} · Heavy rain buffer active"
+                if not row["promoted_from_standby"]
+                else f"{row['ai_reason']} · {live_ai['aiReason']}"
+            )
+        elif not row["promoted_from_standby"] and row["seat_status"] != "full_standby":
+            ai_reason = live_ai["aiReason"]
+
     return {
         "status": status,
         "bookingType": row["booking_type"],
         "assignedSlot": row["assigned_slot"],
-        "predictedBoardingTime": row["predicted_boarding_time"],
+        "predictedBoardingTime": predicted_boarding,
         "seatStatus": row["seat_status"],
-        "aiReason": row["ai_reason"],
+        "aiReason": ai_reason,
         "boardingStatus": row["boarding_status"]
         if row["boarding_status"] in ("reserved", "boarded", "no_show")
         else "reserved",
@@ -555,7 +582,7 @@ def _rsvp_bundle(
             (user["id"], direction, service_date.isoformat()),
         ).fetchone()
         result[direction] = (
-            _reservation_state(row)
+            _reservation_state(row, service_date=service_date, rain=rain)
             if row is not None
             else _default_state(connection, user, direction, service_date, rain=rain)
         )
