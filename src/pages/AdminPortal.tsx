@@ -42,6 +42,7 @@ export function AdminPortal({
   const [fullName, setFullName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [fastForwardSlot, setFastForwardSlot] = useState<'10:00 AM' | '08:00 AM'>('10:00 AM');
   const isExtraDispatched = dashboard?.dispatched ?? false;
 
   useEffect(() => {
@@ -88,7 +89,7 @@ export function AdminPortal({
 
   async function handleFastForwardDeparture() {
     try {
-      const res = await fastForwardDeparture('08:00 AM', 'toCampus');
+      const res = await fastForwardDeparture(fastForwardSlot, 'toCampus');
       setDashboard(await getAdminDashboard(isRainy));
       setToastMessage(
         `${res.departedSlot} departed full · ${res.promotedCount} standby rider(s) upgraded to ${res.nextSlot} Priority`
@@ -410,13 +411,26 @@ export function AdminPortal({
                       Real-time NFC boarding telemetry
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleFastForwardDeparture()}
-                    className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[11px] font-medium text-slate-700 transition cursor-pointer shrink-0"
-                  >
-                    ⏩ Fast-Forward Departure
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <select
+                      aria-label="Fast-forward slot"
+                      value={fastForwardSlot}
+                      onChange={(e) =>
+                        setFastForwardSlot(e.target.value as '10:00 AM' | '08:00 AM')
+                      }
+                      className="h-7 px-2 rounded-lg bg-white border border-slate-200/90 text-[11px] font-medium text-slate-700 cursor-pointer focus:outline-none focus:border-slate-400"
+                    >
+                      <option value="10:00 AM">10:00 AM</option>
+                      <option value="08:00 AM">08:00 AM</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => void handleFastForwardDeparture()}
+                      className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[11px] font-medium text-slate-700 transition cursor-pointer shrink-0"
+                    >
+                      ⏩ Fast-Forward Departure
+                    </button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[460px] text-left border-collapse">

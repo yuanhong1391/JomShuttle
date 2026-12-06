@@ -15,9 +15,10 @@ interface LoginPageProps {
 }
 
 const DEMO_ACCOUNTS = [
-  { id: 'S001', label: '8:30 1' },
-  { id: 'S008', label: '8:30 2' },
-  { id: 'S002', label: '10:00 AM Student' },
+  { id: 'S001', label: '8:30 A (Priority)' },
+  { id: 'S008', label: '8:30 B (Standby)' },
+  { id: 'S009', label: '10:30 A (Priority)' },
+  { id: 'S010', label: '10:30 B (Standby)' },
   { id: 'ADMIN01', label: 'Admin' },
 ] as const;
 

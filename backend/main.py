@@ -34,6 +34,8 @@ SEED_USERS = (
     ("S006", "Muhammad Danial Haikal", "student", 64, "synced", 3),
     ("S007", "Priya Nair", "student", 100, "pending", 0),
     ("S008", "Farah Nadia", "student", 96, "synced", 0),
+    ("S009", "Darren Tan", "student", 97, "synced", 0),
+    ("S010", "Siti Aisyah", "student", 94, "synced", 0),
     ("ADMIN01", "University Transport Admin", "admin", 100, "synced", 0),
 )
 SEED_SCHEDULES = {
@@ -85,6 +87,20 @@ SEED_SCHEDULES = {
         "Wed": ("08:30 AM", "04:30 PM"),
         "Thu": ("08:30 AM", "04:30 PM"),
         "Fri": ("08:30 AM", "01:00 PM"),
+    },
+    "S009": {
+        "Mon": ("10:30 AM", "04:30 PM"),
+        "Tue": ("10:30 AM", "04:30 PM"),
+        "Wed": ("10:30 AM", "03:30 PM"),
+        "Thu": ("10:30 AM", "04:30 PM"),
+        "Fri": ("10:30 AM", "01:30 PM"),
+    },
+    "S010": {
+        "Mon": ("10:30 AM", "04:30 PM"),
+        "Tue": ("10:30 AM", "04:30 PM"),
+        "Wed": ("10:30 AM", "03:30 PM"),
+        "Thu": ("10:30 AM", "04:30 PM"),
+        "Fri": ("10:30 AM", "01:30 PM"),
     },
 }
 
@@ -141,7 +157,7 @@ class CarpoolTogglePaidInput(BaseModel):
 
 
 class FastForwardDepartureInput(BaseModel):
-    slot: str = "07:20 AM"
+    slot: str = "10:00 AM"
     direction: Direction = "toCampus"
 
 
@@ -275,10 +291,14 @@ def _seed(connection: sqlite3.Connection) -> None:
 
     service_date = _next_service_date().isoformat()
     seed_fleet = (
-        ("Shuttle #01", "toCampus", "07:20 AM", 40, 40, 40, "Full"),
+        ("Shuttle #01", "toCampus", "07:20 AM", 40, 36, 36, "Boarding"),
         ("Shuttle #02", "toCampus", "07:40 AM", 40, 38, 38, "Boarding"),
         ("Shuttle #03", "toCampus", "08:00 AM", 40, 40, 0, "Full"),
-        ("Shuttle #05", "returnHome", "04:40 PM", 40, 0, 0, "Scheduled"),
+        ("Shuttle #04", "toCampus", "09:20 AM", 40, 35, 0, "Scheduled"),
+        ("Shuttle #05", "toCampus", "09:40 AM", 40, 38, 0, "Scheduled"),
+        ("Shuttle #06", "toCampus", "10:00 AM", 40, 40, 0, "Full"),
+        ("Shuttle #07", "toCampus", "10:20 AM", 40, 32, 0, "Scheduled"),
+        ("Shuttle #08", "returnHome", "04:40 PM", 40, 0, 0, "Scheduled"),
     )
     for name, direction, slot, capacity, booked, boarded, status in seed_fleet:
         exists = connection.execute(
@@ -312,7 +332,16 @@ def _seed(connection: sqlite3.Connection) -> None:
             """,
             (service_date,),
         ).fetchone()
+        shuttle_1000 = connection.execute(
+            """
+            SELECT id FROM shuttles
+            WHERE service_date = ? AND direction = 'toCampus' AND slot_time = '10:00 AM'
+            LIMIT 1
+            """,
+            (service_date,),
+        ).fetchone()
         shuttle_0800_id = shuttle_0800["id"] if shuttle_0800 is not None else None
+        shuttle_1000_id = shuttle_1000["id"] if shuttle_1000 is not None else None
         connection.executemany(
             """
             INSERT OR IGNORE INTO reservations (
@@ -345,8 +374,34 @@ def _seed(connection: sqlite3.Connection) -> None:
                     "08:05 AM",
                     "full_standby",
                     "reserved",
-                    "Early campus ride requested — 08:00 AM shuttle is full (40/40). You are Standby #1 and will auto-upgrade if a seat frees up.",
+                    "08:00 AM shuttle is full (40/40). You are Standby #1 and will auto-upgrade if a Priority rider releases a seat.",
                     shuttle_0800_id,
+                    0,
+                ),
+                (
+                    "S009",
+                    "toCampus",
+                    service_date,
+                    "synced",
+                    "10:00 AM",
+                    "10:05 AM",
+                    "priority",
+                    "reserved",
+                    "Priority seat allocated for your 10:30 AM class on the 10:00 AM shuttle.",
+                    shuttle_1000_id,
+                    0,
+                ),
+                (
+                    "S010",
+                    "toCampus",
+                    service_date,
+                    "custom",
+                    "10:00 AM",
+                    "10:05 AM",
+                    "full_standby",
+                    "reserved",
+                    "10:00 AM shuttle is full (40/40). You are Standby #1 — if it departs full, you auto-upgrade to 10:20 AM Priority.",
+                    shuttle_1000_id,
                     0,
                 ),
             ),

@@ -168,14 +168,18 @@ class BackendApiTests(unittest.TestCase):
         slots = slots_resp.json()
         self.assertEqual(len(slots), 12)
         by_time = {item["slotTime"]: item for item in slots}
-        self.assertTrue(by_time["07:20 AM"]["isFull"])
+        self.assertEqual(by_time["07:20 AM"]["seatsLeft"], 4)
         self.assertEqual(by_time["07:40 AM"]["seatsLeft"], 2)
         self.assertTrue(by_time["08:00 AM"]["isFull"])
         self.assertEqual(by_time["08:00 AM"]["seatsLeft"], 0)
+        self.assertEqual(by_time["09:20 AM"]["seatsLeft"], 5)
+        self.assertEqual(by_time["09:40 AM"]["seatsLeft"], 2)
+        self.assertTrue(by_time["10:00 AM"]["isFull"])
+        self.assertEqual(by_time["10:20 AM"]["seatsLeft"], 8)
 
         standby = self.client.post(
             "/api/pass/custom",
-            json={"userId": "S002", "direction": "toCampus", "newTime": "07:20 AM"},
+            json={"userId": "S002", "direction": "toCampus", "newTime": "10:00 AM"},
         )
         self.assertEqual(standby.status_code, 200)
         self.assertEqual(standby.json()["seatStatus"], "full_standby")
@@ -399,27 +403,30 @@ class BackendApiTests(unittest.TestCase):
         self.assertEqual(booked, 40)
 
     def test_fast_forward_departure_upgrades_standby_to_next_slot_priority(self) -> None:
-        # S002 books full 07:20 AM -> full_standby
-        standby = self.client.post(
-            "/api/pass/custom",
-            json={"userId": "S002", "direction": "toCampus", "newTime": "07:20 AM"},
-        )
-        self.assertEqual(standby.json()["seatStatus"], "full_standby")
+        # 10:30 group is pre-seeded: S009 (Priority) + S010 (Standby #1) on full 10:00 AM
+        before_s010 = self.client.get("/api/pass/S010").json()["toCampus"]
+        self.assertEqual(before_s010["assignedSlot"], "10:00 AM")
+        self.assertEqual(before_s010["seatStatus"], "full_standby")
 
-        # Trigger fast-forward departure on 07:20 AM -> upgrades to 07:40 AM Priority
+        # Trigger fast-forward departure on 10:00 AM -> upgrades S010 to 10:20 AM Priority
         ff = self.client.post(
             "/api/demo/fast-forward-departure",
-            json={"slot": "07:20 AM", "direction": "toCampus"},
+            json={"slot": "10:00 AM", "direction": "toCampus"},
         )
         self.assertEqual(ff.status_code, 200)
-        self.assertEqual(ff.json()["nextSlot"], "07:40 AM")
+        self.assertEqual(ff.json()["nextSlot"], "10:20 AM")
         self.assertEqual(ff.json()["promotedCount"], 1)
 
-        upgraded = self.client.get("/api/pass/S002").json()["toCampus"]
+        upgraded = self.client.get("/api/pass/S010").json()["toCampus"]
         self.assertEqual(upgraded["status"], "confirmed")
-        self.assertEqual(upgraded["assignedSlot"], "07:40 AM")
+        self.assertEqual(upgraded["assignedSlot"], "10:20 AM")
         self.assertEqual(upgraded["seatStatus"], "priority")
         self.assertTrue(upgraded["promotedFromStandby"])
+
+        # 08:00 AM group (S008 Standby) remains untouched by 10:00 AM fast-forward
+        s008_still_standby = self.client.get("/api/pass/S008").json()["toCampus"]
+        self.assertEqual(s008_still_standby["assignedSlot"], "08:00 AM")
+        self.assertEqual(s008_still_standby["seatStatus"], "full_standby")
 
 
 if __name__ == "__main__":
