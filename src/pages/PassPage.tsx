@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, CreditCard, QrCode, Ticket, Zap } from 'lucide-react';
-import type {
-  DirectionRsvpState,
-  RideDirection,
-  User,
+import {
+  fastForwardDeparture,
+  type DirectionRsvpState,
+  type RideDirection,
+  type User,
 } from '../services/api';
 import { BackupQrModal } from '../components/BackupQrModal';
 import { CustomRideModal } from '../components/CustomRideModal';
@@ -39,6 +40,7 @@ export function PassPage({
   const [isQrOpen, setIsQrOpen] = useState(false);
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [isReleasing, setIsReleasing] = useState(false);
+  const [isFastForwarding, setIsFastForwarding] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -66,14 +68,41 @@ export function PassPage({
     }
   }
 
+  async function handleFastForwardClick() {
+    setIsFastForwarding(true);
+    try {
+      const res = await fastForwardDeparture(passState.assignedSlot, direction);
+      await onRefreshPass();
+      onToast(
+        `${res.departedSlot} departed full · ${res.promotedCount} standby upgraded to ${res.nextSlot} Priority`
+      );
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : 'Unable to fast-forward departure.'
+      );
+    } finally {
+      setIsFastForwarding(false);
+    }
+  }
+
   return (
     <div className="flex-1 flex flex-col justify-between px-5 py-3">
       {/* Top Bar: Title + Direction Toggle */}
       <div className="space-y-3 shrink-0">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight text-slate-900">
             My Boarding Pass
           </h2>
+          {isConfirmed && !isBoarded && (
+            <button
+              type="button"
+              disabled={isFastForwarding}
+              onClick={() => void handleFastForwardClick()}
+              className="h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 text-[11px] font-medium text-slate-700 disabled:opacity-50 transition cursor-pointer shrink-0"
+            >
+              {isFastForwarding ? 'Fast-forwarding...' : '⏩ Bus Departed Full'}
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/70">
